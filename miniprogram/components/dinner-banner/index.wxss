@@ -1,0 +1,20 @@
+.dinner-box {
+  background-color: var(--tonal);
+  border: 2rpx solid var(--outline);
+  border-radius: 28rpx;
+  padding: 24rpx 28rpx;
+}
+
+.dinner-text {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dinner-link {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-left: 16rpx;
+}

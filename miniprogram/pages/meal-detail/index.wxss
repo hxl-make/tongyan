@@ -1,0 +1,45 @@
+.meal-meta {
+  margin-top: 8rpx;
+}
+
+.item-list {
+  margin-top: 18rpx;
+}
+
+.item-row {
+  border-top: 2rpx solid var(--outline);
+  padding: 16rpx 0;
+}
+
+.meal-share-bar {
+  margin-top: 20rpx;
+}
+
+.bill-head {
+  padding-bottom: 16rpx;
+}
+
+.bill-total {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.bill-item {
+  border-top: 2rpx solid var(--outline);
+  padding: 18rpx 0;
+}
+
+.bill-amt {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.bill-sub {
+  margin-top: 6rpx;
+}
+
+.bill-act {
+  margin-top: 12rpx;
+}

@@ -1,0 +1,121 @@
+.poker-back,
+.poker-front {
+  width: 224rpx;
+  height: 312rpx;
+  border-radius: 26rpx;
+  position: relative;
+  flex-shrink: 0;
+  box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.22);
+}
+
+.poker-compact {
+  width: 126rpx;
+  height: 176rpx;
+  border-radius: 18rpx;
+}
+
+.poker-back {
+  background-color: #0E4F47;
+  border: 4rpx solid rgba(116, 215, 203, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12rpx;
+}
+
+.poker-back-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 16rpx;
+  border: 2rpx dashed rgba(183, 239, 229, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.poker-back-text {
+  color: #B7EFE5;
+  font-weight: 700;
+  font-size: 36rpx;
+  letter-spacing: 4rpx;
+}
+
+.poker-compact .poker-back-text {
+  font-size: 24rpx;
+  letter-spacing: 2rpx;
+}
+
+.poker-front {
+  background-color: #FFFEFB;
+  border: 3rpx solid #D6DFDC;
+  padding: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.poker-compact.poker-front {
+  padding: 10rpx;
+}
+
+.poker-red {
+  color: #C62828;
+}
+
+.poker-black {
+  color: #171D1B;
+}
+
+.poker-corner {
+  position: absolute;
+  left: 16rpx;
+  top: 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+
+.poker-compact .poker-corner {
+  left: 10rpx;
+  top: 8rpx;
+}
+
+.poker-corner-br {
+  left: auto;
+  top: auto;
+  right: 16rpx;
+  bottom: 12rpx;
+  transform: rotate(180deg);
+}
+
+.poker-compact .poker-corner-br {
+  right: 10rpx;
+  bottom: 8rpx;
+}
+
+.poker-rank {
+  font-size: 38rpx;
+  font-weight: 800;
+}
+
+.poker-compact .poker-rank {
+  font-size: 24rpx;
+}
+
+.poker-suit-sm {
+  font-size: 28rpx;
+}
+
+.poker-compact .poker-suit-sm {
+  font-size: 20rpx;
+}
+
+.poker-suit-center {
+  font-size: 92rpx;
+  line-height: 1;
+}
+
+.poker-compact .poker-suit-center {
+  font-size: 52rpx;
+}

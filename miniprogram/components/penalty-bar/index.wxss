@@ -1,0 +1,29 @@
+.pen-row {
+  display: flex;
+  flex-direction: row;
+  gap: 12rpx;
+}
+
+.pen-item {
+  flex: 1;
+  text-align: center;
+  padding: 15rpx 8rpx;
+  border-radius: 20rpx;
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  color: var(--text-muted);
+  font-size: 23rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pen-item-active {
+  background-color: var(--primary-container);
+  border-color: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.pen-desc {
+  margin-top: 14rpx;
+  font-size: 23rpx;
+}

@@ -1,0 +1,125 @@
+.hero-kicker {
+  font-size: 24rpx;
+  font-weight: 600;
+  opacity: 0.86;
+}
+
+.hero-title {
+  font-size: 40rpx;
+  font-weight: 800;
+  margin-top: 6rpx;
+}
+
+.hero-sub {
+  font-size: 25rpx;
+  opacity: 0.9;
+  margin-top: 8rpx;
+}
+
+.hero-actions {
+  margin-top: 22rpx;
+  display: flex;
+}
+
+.hero-btn {
+  padding: 0 32rpx;
+  height: 70rpx;
+  font-size: 26rpx;
+}
+
+.hero-emoji-box {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 30rpx;
+  background-color: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hero-emoji {
+  font-size: 56rpx;
+}
+
+.dismiss-btn {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background-color: rgba(0, 0, 0, 0.08);
+  font-size: 22rpx;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.avatar-strip {
+  margin-top: 20rpx;
+}
+
+.preset-strip {
+  margin-top: 18rpx;
+}
+
+.member-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  min-width: 108rpx;
+}
+
+.member-name {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.member-status {
+  font-size: 21rpx;
+  color: var(--text-muted);
+  max-width: 128rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-trigger {
+  font-size: 23rpx;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.note-editor {
+  margin-top: 18rpx;
+}
+
+.tile {
+  background-color: var(--surface);
+  border: 2rpx solid var(--outline);
+  border-radius: 32rpx;
+  padding: 26rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.tile-icon {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 24rpx;
+  background-color: var(--tonal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+}
+
+.tile-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tile-sub {
+  font-size: 23rpx;
+  color: var(--text-muted);
+}

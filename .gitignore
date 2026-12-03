@@ -1,0 +1,26 @@
+# Android / Gradle / IDE
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures
+.externalNativeBuild
+.cxx
+
+# 发布安装包与打包产物（发布至 GitHub Releases，不入仓库）
+/dist/
+*.apk
+同檐_局域网试用版.zip
+
+# 运行时数据与依赖
+/data/
+node_modules/
+npm-debug.log*
+
+# Python / 临时文件
+__pycache__/
+*.pyc

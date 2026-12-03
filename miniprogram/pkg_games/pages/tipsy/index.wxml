@@ -1,0 +1,22 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <view class="seg-bar">
+      <view class="seg-item {{deckTab === 0 ? 'seg-item-active' : ''}}" data-tab="0" bindtap="onSwitchDeck">室友实名卡</view>
+      <view class="seg-item {{deckTab === 1 ? 'seg-item-active' : ''}}" data-tab="1" bindtap="onSwitchDeck">我从来没有</view>
+      <view class="seg-item {{deckTab === 2 ? 'seg-item-active' : ''}}" data-tab="2" bindtap="onSwitchDeck">真心话大冒险</view>
+    </view>
+
+    <view class="hero-card tipsy-card">
+      <view class="tipsy-badge"><text>{{badgeText}}</text></view>
+      <text class="tipsy-text">{{cardText}}</text>
+      <text class="tipsy-pen">惩罚参考：{{penalty.sip}}</text>
+      <view class="btn btn-light tipsy-btn" hover-class="tap-active" bindtap="onNextCard">
+        <text>🃏 抽下一张派对卡</text>
+      </view>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

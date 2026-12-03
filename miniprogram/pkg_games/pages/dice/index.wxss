@@ -1,0 +1,96 @@
+.dice-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26rpx;
+}
+
+.dice-tip {
+  color: #B7EFE5;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.cup-box {
+  width: 100%;
+  min-height: 360rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18rpx;
+}
+
+.dice-row {
+  justify-content: center;
+}
+
+.cup-emoji {
+  font-size: 84rpx;
+  line-height: 1;
+}
+
+.cup-title {
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.cup-sub {
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 24rpx;
+}
+
+.cup-peek-hint {
+  color: #FFD54F;
+  font-size: 24rpx;
+  margin-top: 6rpx;
+}
+
+.cup-btns {
+  width: 100%;
+}
+
+.dice-center {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  gap: 36rpx;
+  padding: 12rpx 0;
+}
+
+.outcome-box {
+  justify-content: center;
+  text-align: center;
+}
+
+.reset-link {
+  font-size: 25rpx;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.hl-list {
+  margin-top: 12rpx;
+}
+
+.hl-row {
+  padding: 18rpx 0;
+  border-top: 2rpx solid var(--outline);
+}
+
+.custom-stage {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  border-radius: 30rpx;
+  padding: 40rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.custom-result {
+  font-size: 40rpx;
+  font-weight: 800;
+}

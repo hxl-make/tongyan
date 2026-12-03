@@ -1,0 +1,60 @@
+.q-kicker {
+  font-size: 25rpx;
+  opacity: 0.86;
+}
+
+.q-pill {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background-color: rgba(255, 255, 255, 0.2);
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.q-time {
+  font-size: 56rpx;
+  font-weight: 800;
+  margin-top: 14rpx;
+}
+
+.q-sub {
+  font-size: 25rpx;
+  opacity: 0.86;
+  margin-top: 8rpx;
+}
+
+.q-act {
+  margin-top: 22rpx;
+  display: flex;
+}
+
+.tpl-list {
+  margin-top: 18rpx;
+}
+
+.tpl-card {
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  border-radius: 26rpx;
+  padding: 22rpx;
+}
+
+.tpl-text {
+  margin-top: 6rpx;
+}
+
+.picker-box {
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  border-radius: 22rpx;
+  padding: 18rpx 22rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.picker-val {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: var(--text);
+}

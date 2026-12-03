@@ -1,0 +1,147 @@
+<view class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. Dorm Members Card -->
+    <view class="card">
+      <view class="row-between">
+        <view class="flex-1" hover-class="tap-active" bindtap="onOpenRenameModal">
+          <view class="row-gap-sm">
+            <text class="dorm-title">{{dormName}}</text>
+            <text class="rename-tag">改名</text>
+          </view>
+          <view class="muted">共 {{members.length}} / 6 位室友 · 点头像切换当前身份</view>
+        </view>
+        <view
+          class="btn btn-tonal btn-sm {{!canAddMember ? 'btn-disabled' : ''}}"
+          hover-class="tap-active"
+          bindtap="onOpenAddModal"
+        >
+          <text>+ 室友</text>
+        </view>
+      </view>
+
+      <scroll-view scroll-x class="scroll-x member-strip">
+        <view class="scroll-x-inner">
+          <view
+            wx:for="{{members}}"
+            wx:key="id"
+            class="member-item"
+            hover-class="tap-active"
+            data-id="{{item.id}}"
+            data-name="{{item.name}}"
+            bindtap="onSwitchMember"
+          >
+            <view class="avatar-wrap">
+              <view class="avatar-circle {{item.active ? 'avatar-active' : 'avatar-c' + item.colorIdx}}">
+                <text>{{item.avatarChar}}</text>
+              </view>
+              <view class="avatar-badge">{{item.statusIcon}}</view>
+            </view>
+            <text class="m-name {{item.active ? 'm-name-active' : ''}}">{{item.displayName}}</text>
+            <text class="m-merit">{{item.meritText}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 2. Management Settings List -->
+    <view class="sec-head">
+      <text class="sec-title">寝室管理</text>
+    </view>
+    <view class="card-flush">
+      <view class="list-row" hover-class="tap-active" data-url="/pages/chores/index" bindtap="onNav">
+        <view class="list-icon-box">🧹</view>
+        <view class="flex-1">
+          <view class="h3">卫生值日与血条</view>
+          <view class="muted ellipsis">{{choreSub}}</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+      <view class="divider"></view>
+
+      <view class="list-row" hover-class="tap-active" data-url="/pages/quiet/index" bindtap="onNav">
+        <view class="list-icon-box">🌙</view>
+        <view class="flex-1">
+          <view class="h3">安静约定与匿名提醒</view>
+          <view class="muted ellipsis">{{quietSub}}</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+      <view class="divider"></view>
+
+      <view class="list-row" hover-class="tap-active" data-url="/pages/tools/index" bindtap="onNav">
+        <view class="list-icon-box">❄️</view>
+        <view class="flex-1">
+          <view class="h3">空调折中 · 借物 · 公告</view>
+          <view class="muted ellipsis">{{toolsSub}}</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+      <view class="divider"></view>
+
+      <view class="list-row" hover-class="tap-active" data-url="/pkg_games/pages/draw/index" bindtap="onNav">
+        <view class="list-icon-box">🎯</view>
+        <view class="flex-1">
+          <view class="h3">天选打工人抽签</view>
+          <view class="muted ellipsis">防连黑随机抽人 · 免死金牌重抽</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+      <view class="divider"></view>
+
+      <view class="list-row" hover-class="tap-active" data-url="/pages/sync/index" bindtap="onNav">
+        <view class="list-icon-box">🔄</view>
+        <view class="flex-1">
+          <view class="h3">数据同步与微信群分享</view>
+          <view class="muted ellipsis">口令互传 · 互通同檐安卓局域网</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+      <view class="divider"></view>
+
+      <view class="list-row" hover-class="tap-active" bindtap="onToggleTheme">
+        <view class="list-icon-box">{{isDark ? '☀️' : '🌓'}}</view>
+        <view class="flex-1">
+          <view class="h3">外观浅色 / 深色模式</view>
+          <view class="muted ellipsis">{{themeSub}}</view>
+        </view>
+        <text class="list-chevron">›</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Add Roommate Modal -->
+  <view wx:if="{{showAddModal}}" class="modal-mask" catchtap="onCloseAddModal">
+    <view class="modal-card stack" catchtap="noop">
+      <text class="h2">添加寝室室友</text>
+      <input
+        class="input"
+        placeholder="输入室友昵称（如：阿明）"
+        maxlength="12"
+        value="{{newMemberName}}"
+        bindinput="onNewMemberInput"
+      />
+      <view class="row-gap">
+        <view class="btn btn-outline flex-1" bindtap="onCloseAddModal"><text>取消</text></view>
+        <view class="btn btn-primary flex-1" bindtap="onConfirmAddMember"><text>添加</text></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Rename Dorm Modal -->
+  <view wx:if="{{showRenameModal}}" class="modal-mask" catchtap="onCloseRenameModal">
+    <view class="modal-card stack" catchtap="noop">
+      <text class="h2">修改寝室名称</text>
+      <input
+        class="input"
+        placeholder="例如：6栋402"
+        maxlength="24"
+        value="{{renameInput}}"
+        bindinput="onRenameInput"
+      />
+      <view class="row-gap">
+        <view class="btn btn-outline flex-1" bindtap="onCloseRenameModal"><text>取消</text></view>
+        <view class="btn btn-primary flex-1" bindtap="onConfirmRename"><text>保存</text></view>
+      </view>
+    </view>
+  </view>
+</view>

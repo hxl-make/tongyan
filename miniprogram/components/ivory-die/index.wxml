@@ -1,0 +1,10 @@
+<view class="die-box" style="width: {{size}}rpx; height: {{size}}rpx; border-radius: {{size * 0.22}}rpx; padding: {{size * 0.14}}rpx;">
+  <view class="die-grid">
+    <view wx:for="{{pips}}" wx:key="index" class="die-cell">
+      <view
+        wx:if="{{item === 1}}"
+        class="die-pip {{isRed ? 'die-pip-red' : ''}} {{isOne ? 'die-pip-big' : ''}}"
+      ></view>
+    </view>
+  </view>
+</view>

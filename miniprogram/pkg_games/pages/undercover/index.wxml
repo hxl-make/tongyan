@@ -1,0 +1,69 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- Setup -->
+    <view wx:if="{{phase === 'setup'}}" class="card stack-sm">
+      <text class="h2">谁是卧底（{{players.length}} 位玩家）</text>
+      <text class="muted">玩家：{{playersText}} · 1 名卧底 · 内置 28 组校园词库</text>
+
+      <view class="field-label uc-label">可选：自定义本局词语（留空随机校园词库）</view>
+      <view class="grid-2">
+        <input class="input" placeholder="平民词" maxlength="14" value="{{customCiv}}" bindinput="onCustomCiv" />
+        <input class="input" placeholder="卧底词" maxlength="14" value="{{customSpy}}" bindinput="onCustomSpy" />
+      </view>
+
+      <view class="btn btn-primary uc-btn" hover-class="tap-active" bindtap="onStartRound">
+        <text>🕵️ 发词开始游戏</text>
+      </view>
+    </view>
+
+    <!-- Pass & Play Reveal -->
+    <view wx:if="{{phase === 'reveal'}}" class="tabletop uc-reveal">
+      <text class="uc-step">第 {{revealIdx + 1}} / {{players.length}} 位 · 请将手机交给</text>
+      <text class="uc-player">{{revealName}}</text>
+
+      <view class="tabletop-box uc-word-box">
+        <text class="{{showingWord ? 'uc-word-shown' : 'uc-word-hidden'}}">
+          {{showingWord ? revealWord : '点击下方查看你的专属词'}}
+        </text>
+      </view>
+
+      <view wx:if="{{!showingWord}}" class="btn btn-mint uc-full" hover-class="tap-active" bindtap="onShowWord">
+        <text>👀 查看我的词语</text>
+      </view>
+      <view wx:else class="btn btn-mint uc-full" hover-class="tap-active" bindtap="onHideAndNext">
+        <text>{{isLastReveal ? '全员看词完毕，开始发言投票' : '记住了，隐藏并传给下一位'}}</text>
+      </view>
+    </view>
+
+    <!-- Vote / Over -->
+    <view wx:if="{{phase === 'vote' || phase === 'over'}}" class="card stack-sm">
+      <text class="h2">{{phase === 'over' ? '本局揭晓' : '轮流描述后，点击投出最可疑室友'}}</text>
+
+      <view wx:if="{{phase === 'over'}}" class="banner uc-over">
+        <view class="flex-1">
+          <view class="banner-title">{{winnerBanner}}</view>
+          <view class="banner-text">平民词：{{civWord}} · 卧底词：{{spyWord}}（卧底：{{spyName}}）</view>
+        </view>
+      </view>
+
+      <view class="vote-list">
+        <view wx:for="{{voteRows}}" wx:key="idx" class="vote-row row-between">
+          <text class="{{item.out ? 'muted' : 'h3'}}">{{item.displayName}}</text>
+          <view
+            wx:if="{{item.canVote}}"
+            class="btn btn-tonal btn-sm"
+            hover-class="tap-active"
+            data-idx="{{item.idx}}"
+            bindtap="onVoteOut"
+          >
+            <text>投票出局</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onRestart">
+        <text>重新开一局</text>
+      </view>
+    </view>
+  </view>
+</view>

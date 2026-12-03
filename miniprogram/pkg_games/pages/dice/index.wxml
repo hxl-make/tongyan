@@ -1,0 +1,121 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <!-- 4-mode Tab Switcher -->
+    <view class="seg-bar">
+      <view class="seg-item {{subMode === 0 ? 'seg-item-active' : ''}}" data-idx="0" bindtap="onSwitchSub">大话骰</view>
+      <view class="seg-item {{subMode === 1 ? 'seg-item-active' : ''}}" data-idx="1" bindtap="onSwitchSub">789</view>
+      <view class="seg-item {{subMode === 2 ? 'seg-item-active' : ''}}" data-idx="2" bindtap="onSwitchSub">比大小</view>
+      <view class="seg-item {{subMode === 3 ? 'seg-item-active' : ''}}" data-idx="3" bindtap="onSwitchSub">自定义骰</view>
+    </view>
+
+    <!-- 0: Liar's Dice -->
+    <view wx:if="{{subMode === 0}}" class="tabletop dice-table">
+      <text class="dice-tip">大话骰 · 摇手机或点按钮洗骰</text>
+
+      <view
+        class="tabletop-box cup-box"
+        catchtouchstart="onPeekStart"
+        catchtouchend="onPeekEnd"
+        catchtouchcancel="onPeekEnd"
+      >
+        <block wx:if="{{peeking || revealed}}">
+          <view class="row-gap dice-row">
+            <ivory-die wx:for="{{liarTop}}" wx:key="index" value="{{item}}" size="{{104}}" />
+          </view>
+          <view class="row-gap dice-row">
+            <ivory-die wx:for="{{liarBottom}}" wx:key="index" value="{{item}}" size="{{104}}" />
+          </view>
+          <text class="cup-peek-hint">{{revealed ? '已开蛊亮骰（1点可当万能斋/飞）' : '松手即合盖保密'}}</text>
+        </block>
+        <block wx:else>
+          <text class="cup-emoji">🥤</text>
+          <text class="cup-title">按住此处掀起骰盅偷看</text>
+          <text class="cup-sub">松手自动盖好，防室友偷瞄</text>
+        </block>
+      </view>
+
+      <view class="row-gap cup-btns">
+        <view class="btn btn-mint flex-1" hover-class="tap-active" bindtap="onRollLiar">
+          <text>🎲 摇一摇洗骰</text>
+        </view>
+        <view class="btn btn-table-outline" hover-class="tap-active" bindtap="onToggleReveal">
+          <text>{{revealed ? '合上盖' : '开蛊亮骰'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 1: 789 -->
+    <view wx:if="{{subMode === 1}}" class="card stack">
+      <view>
+        <view class="h2">经典 7 · 8 · 9 摇骰</view>
+        <view class="muted">双骰合计 7 加杯、8 喝半杯、9 喝全杯，其余安全。</view>
+      </view>
+      <view class="dice-center">
+        <ivory-die value="{{d1}}" size="{{136}}" />
+        <ivory-die value="{{d2}}" size="{{136}}" />
+      </view>
+      <view class="banner {{isHit789 ? 'banner-warm' : ''}} outcome-box">
+        <text class="banner-title">{{outcome789}}</text>
+      </view>
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onRoll789">
+        <text>🎲 掷 789 双骰</text>
+      </view>
+    </view>
+
+    <!-- 2: High-Low -->
+    <view wx:if="{{subMode === 2}}" class="card">
+      <view class="row-between">
+        <text class="h2">室友摇骰比大小（3 颗总点）</text>
+        <text wx:if="{{hasHlScores}}" class="reset-link" bindtap="onResetHighLow">清空重比</text>
+      </view>
+      <view class="hl-list">
+        <view wx:for="{{hlRows}}" wx:key="name" class="hl-row row-between">
+          <view>
+            <view class="h3">{{item.name}}</view>
+            <view wx:if="{{item.rolled}}" class="muted mono">{{item.detailText}}</view>
+          </view>
+          <view
+            wx:if="{{!item.rolled}}"
+            class="btn btn-tonal btn-sm"
+            hover-class="tap-active"
+            data-name="{{item.name}}"
+            bindtap="onRollHighLow"
+          >
+            <text>摇骰子</text>
+          </view>
+          <view wx:else class="pill {{item.isMin ? 'pill-danger' : 'pill-primary'}}">
+            <text>{{item.badge}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 3: Custom 6-face Die -->
+    <view wx:if="{{subMode === 3}}" class="card stack-sm">
+      <view class="row-between">
+        <text class="h2">自定义 6 面惩罚骰</text>
+        <text class="reset-link" bindtap="onToggleEditFaces">{{editingFaces ? '完成编辑' : '改 6 面文案'}}</text>
+      </view>
+
+      <view class="custom-stage">
+        <ivory-die value="{{customIdx + 1}}" size="{{120}}" />
+        <text class="custom-result">{{faces[customIdx]}}</text>
+      </view>
+
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onRollCustom">
+        <text>🎲 掷惩罚骰</text>
+      </view>
+
+      <block wx:if="{{editingFaces}}">
+        <view wx:for="{{faces}}" wx:key="index">
+          <view class="field-label">第 {{index + 1}} 面</view>
+          <input class="input" maxlength="14" data-idx="{{index}}" value="{{item}}" bindinput="onFaceInput" />
+        </view>
+      </block>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

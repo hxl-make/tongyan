@@ -1,0 +1,39 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <view class="card stack bomb-card">
+      <text class="muted bomb-center">当前安全区间</text>
+      <text class="bomb-range mono {{boom ? 'bomb-boom' : ''}}">
+        {{boom ? '💥 ' + secret + ' 💥' : low + '  —  ' + high}}
+      </text>
+      <text class="bomb-center {{boom ? 'bomb-boom-sub' : 'muted'}}">
+        {{boom ? '引爆炸弹！本轮受罚：' + penalty.half : '已猜 ' + attempts + ' 轮 · 报一个开区间内的数字'}}
+      </text>
+
+      <block wx:if="{{!boom}}">
+        <view class="row-gap-sm">
+          <input
+            class="input flex-1"
+            type="number"
+            placeholder="输入数字 ({{low}}~{{high}})"
+            value="{{input}}"
+            bindinput="onInput"
+            bindconfirm="onSubmit"
+          />
+          <view class="btn btn-primary" hover-class="tap-active" bindtap="onSubmit">
+            <text>确认</text>
+          </view>
+        </view>
+        <view wx:if="{{canHalf}}" class="btn btn-tonal" hover-class="tap-active" bindtap="onHalfGuess">
+          <text>直接折半猜 {{mid}}</text>
+        </view>
+      </block>
+      <view wx:else class="btn btn-primary" hover-class="tap-active" bindtap="onReset">
+        <text>再来一轮</text>
+      </view>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

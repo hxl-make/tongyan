@@ -1,0 +1,84 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/ledger/index",
+    "pages/games/index",
+    "pages/room/index",
+    "pages/meal-new/index",
+    "pages/meal-detail/index",
+    "pages/chores/index",
+    "pages/quiet/index",
+    "pages/tools/index",
+    "pages/sync/index"
+  ],
+  "subpackages": [
+    {
+      "root": "pkg_games",
+      "name": "games_pack",
+      "pages": [
+        "pages/draw/index",
+        "pages/lady/index",
+        "pages/zhajinhua/index",
+        "pages/dice/index",
+        "pages/roulette/index",
+        "pages/bomb/index",
+        "pages/tipsy/index",
+        "pages/rhythm/index",
+        "pages/undercover/index",
+        "pages/mostlikely/index"
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/games/index": {
+      "network": "all",
+      "packages": ["games_pack"]
+    }
+  },
+  "window": {
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTextStyle": "@navTxtStyle",
+    "navigationBarTitleText": "同檐",
+    "backgroundColor": "@bgColor",
+    "backgroundTextStyle": "@bgTxtStyle",
+    "backgroundColorTop": "@bgColorTop",
+    "backgroundColorBottom": "@bgColorBottom"
+  },
+  "tabBar": {
+    "color": "@tabFontColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBgColor",
+    "borderStyle": "@tabBorderStyle",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页",
+        "iconPath": "assets/tab/home.png",
+        "selectedIconPath": "assets/tab/home-active.png"
+      },
+      {
+        "pagePath": "pages/ledger/index",
+        "text": "账本",
+        "iconPath": "assets/tab/ledger.png",
+        "selectedIconPath": "assets/tab/ledger-active.png"
+      },
+      {
+        "pagePath": "pages/games/index",
+        "text": "游戏",
+        "iconPath": "assets/tab/games.png",
+        "selectedIconPath": "assets/tab/games-active.png"
+      },
+      {
+        "pagePath": "pages/room/index",
+        "text": "寝室",
+        "iconPath": "assets/tab/room.png",
+        "selectedIconPath": "assets/tab/room-active.png"
+      }
+    ]
+  },
+  "darkmode": true,
+  "themeLocation": "theme.json",
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

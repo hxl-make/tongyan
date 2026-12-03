@@ -1,0 +1,39 @@
+.dorm-title {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.rename-tag {
+  font-size: 22rpx;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.member-strip {
+  margin-top: 24rpx;
+}
+
+.member-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  min-width: 118rpx;
+}
+
+.m-name {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.m-name-active {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.m-merit {
+  font-size: 21rpx;
+  color: var(--text-muted);
+}

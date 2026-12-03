@@ -1,0 +1,61 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. Hero Quiet Banner -->
+    <view class="hero-card">
+      <view class="row-between">
+        <text class="q-kicker">每日安静时段</text>
+        <view class="q-pill"><text>{{statusPill}}</text></view>
+      </view>
+      <view class="q-time mono">{{start}}  至  {{end}}</view>
+      <view class="q-sub">轻声交谈，外放改用耳机。</view>
+      <view wx:if="{{needConfirm}}" class="q-act">
+        <view class="btn btn-light btn-sm" hover-class="tap-active" bindtap="onConfirmRule">
+          <text>我同意这个时段</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 2. Anonymous Soft Reminder Cards -->
+    <view class="card">
+      <view class="row-between">
+        <text class="h2">匿名温和提醒卡</text>
+        <text class="muted">不显示发送人</text>
+      </view>
+      <view class="stack-sm tpl-list">
+        <view
+          wx:for="{{templates}}"
+          wx:key="id"
+          class="tpl-card"
+          hover-class="tap-active"
+          data-id="{{item.id}}"
+          bindtap="onSendReminder"
+        >
+          <view class="h3">{{item.icon}} {{item.title}}</view>
+          <view class="muted tpl-text">{{item.text}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 3. Edit Quiet Time with Native WeChat Time Picker -->
+    <view class="card stack-sm">
+      <text class="h3">调整安静时段</text>
+      <view class="grid-2">
+        <picker mode="time" value="{{editStart}}" bindchange="onStartChange">
+          <view class="picker-box">
+            <text class="muted">开始时间</text>
+            <text class="picker-val mono">{{editStart}}</text>
+          </view>
+        </picker>
+        <picker mode="time" value="{{editEnd}}" bindchange="onEndChange">
+          <view class="picker-box">
+            <text class="muted">结束时间</text>
+            <text class="picker-val mono">{{editEnd}}</text>
+          </view>
+        </picker>
+      </view>
+      <view class="btn btn-tonal" hover-class="tap-active" bindtap="onSaveRule">
+        <text>更新时段</text>
+      </view>
+    </view>
+  </view>
+</view>

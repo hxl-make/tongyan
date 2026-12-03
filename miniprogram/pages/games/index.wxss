@@ -1,0 +1,62 @@
+.asset-row {
+  margin-top: 8rpx;
+}
+
+.asset-merit {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.asset-shield {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.game-tile {
+  background-color: var(--surface);
+  border: 2rpx solid var(--outline);
+  border-radius: 32rpx;
+  padding: 26rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.game-icon-box {
+  width: 78rpx;
+  height: 78rpx;
+  border-radius: 24rpx;
+  background-color: var(--tonal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+}
+
+.game-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.game-sub {
+  font-size: 23rpx;
+  color: var(--text-muted);
+}
+
+.hist-item {
+  padding: 14rpx 0;
+}
+
+.hist-border {
+  border-bottom: 2rpx solid var(--outline);
+}
+
+.hist-name {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4rpx;
+}

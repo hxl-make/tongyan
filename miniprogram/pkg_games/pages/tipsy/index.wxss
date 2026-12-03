@@ -1,0 +1,31 @@
+.tipsy-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28rpx;
+  padding: 44rpx 36rpx;
+}
+
+.tipsy-badge {
+  background-color: rgba(255, 255, 255, 0.2);
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.tipsy-text {
+  font-size: 38rpx;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.tipsy-pen {
+  font-size: 25rpx;
+  opacity: 0.85;
+}
+
+.tipsy-btn {
+  width: 100%;
+}

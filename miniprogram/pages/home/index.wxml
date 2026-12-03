@@ -1,0 +1,136 @@
+<view class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- Top Identity & Theme Bar -->
+    <view class="row-between">
+      <view class="row-gap-sm">
+        <view class="pill pill-primary" hover-class="tap-active" bindtap="onGoRoom">
+          <text>🏠 {{dormName}}</text>
+        </view>
+        <view wx:if="{{me}}" class="pill" hover-class="tap-active" bindtap="onGoRoom">
+          <text>当前：{{me.name}}</text>
+        </view>
+      </view>
+      <view class="pill" hover-class="tap-active" bindtap="onToggleTheme">
+        <text>{{isDark ? '☀️ 浅色' : '🌙 深色'}}</text>
+      </view>
+    </view>
+
+    <!-- Active Reminder & Notice Banners -->
+    <view wx:if="{{latestReminder}}" class="banner banner-warm">
+      <text class="banner-icon">{{latestReminder.icon}}</text>
+      <view class="flex-1">
+        <view class="banner-title">匿名提醒 · {{latestReminder.title}}</view>
+        <view class="banner-text">{{latestReminder.text}}</view>
+      </view>
+      <view class="dismiss-btn" hover-class="tap-active" bindtap="onDismissReminder">知道了</view>
+    </view>
+
+    <view wx:if="{{latestNotice}}" class="banner">
+      <text class="banner-icon">📌</text>
+      <view class="flex-1">
+        <view class="banner-title">寝室公告</view>
+        <view class="banner-text">{{latestNotice.text}}</view>
+      </view>
+    </view>
+
+    <!-- 1. Meal Hero Card -->
+    <view class="hero-card">
+      <view class="row-gap">
+        <view class="flex-1">
+          <view class="hero-kicker">顺路带饭{{activeMeal ? ' · ' + activeMeal.phaseLabel : ''}}</view>
+          <view class="hero-title">{{activeMeal ? activeMeal.title : '今天谁去食堂？'}}</view>
+          <view class="hero-sub">
+            {{activeMeal ? activeMeal.subtitle : '发张带饭卡，按比例精准分摊满减和配送费。'}}
+          </view>
+          <view class="hero-actions">
+            <view class="btn btn-light btn-sm hero-btn" hover-class="tap-active" bindtap="onMealHeroTap">
+              <text>{{activeMeal ? '打开带饭卡' : '+ 发起带饭'}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="hero-emoji-box">
+          <text class="hero-emoji">{{activeMeal ? '🥡' : '🍱'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 2. Roommate Status Card -->
+    <view class="card">
+      <view class="row-between">
+        <text class="h3">室友状态</text>
+        <view class="row-gap-sm" hover-class="tap-active" bindtap="onToggleNoteEdit">
+          <text class="muted">{{myStatus.icon}} 我：{{myStatus.label}}</text>
+          <text class="note-trigger">{{editingNote ? '收起' : '写短签'}}</text>
+        </view>
+      </view>
+
+      <scroll-view scroll-x class="scroll-x avatar-strip">
+        <view class="scroll-x-inner">
+          <view wx:for="{{members}}" wx:key="id" class="member-col">
+            <view class="avatar-wrap">
+              <view class="avatar-circle {{item.isMe ? 'avatar-active' : 'avatar-c' + item.colorIdx}}">
+                <text>{{item.avatarChar}}</text>
+              </view>
+              <view class="avatar-badge">{{item.statusIcon}}</view>
+            </view>
+            <text class="member-name">{{item.name}}</text>
+            <text class="member-status">{{item.statusNote ? item.statusNote : item.statusLabel}}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <scroll-view scroll-x class="scroll-x preset-strip">
+        <view class="scroll-x-inner">
+          <view
+            wx:for="{{presets}}"
+            wx:key="id"
+            class="chip {{myStatus.id === item.id ? 'chip-active' : ''}}"
+            hover-class="tap-active"
+            data-id="{{item.id}}"
+            bindtap="onSelectStatus"
+          >
+            <text>{{item.icon}} {{item.label}}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view wx:if="{{editingNote}}" class="row-gap-sm note-editor">
+        <input
+          class="input flex-1"
+          placeholder="写句状态短签（如：18点回寝/打游戏勿扰）"
+          maxlength="20"
+          value="{{statusNoteInput}}"
+          bindinput="onNoteInput"
+        />
+        <view class="btn btn-primary btn-sm" hover-class="tap-active" bindtap="onSaveNote">保存</view>
+      </view>
+    </view>
+
+    <!-- 3. 2x2 Quick Action Tiles -->
+    <view class="sec-head">
+      <text class="sec-title">常用功能</text>
+    </view>
+    <view class="grid-2">
+      <view class="tile" hover-class="tap-active" bindtap="onGoDraw">
+        <view class="tile-icon">🎯</view>
+        <text class="tile-title ellipsis">天选打工人</text>
+        <text class="tile-sub ellipsis">不想去活动？随机抽人</text>
+      </view>
+      <view class="tile" hover-class="tap-active" bindtap="onGoGames">
+        <view class="tile-icon">🍻</view>
+        <text class="tile-title ellipsis">酒局与团建</text>
+        <text class="tile-sub ellipsis">小姐牌 · 炸金花 · 骰子</text>
+      </view>
+      <view class="tile" hover-class="tap-active" bindtap="onGoChores">
+        <view class="tile-icon">🧹</view>
+        <text class="tile-title ellipsis">卫生值日</text>
+        <text class="tile-sub ellipsis">当值：{{dutyName}}</text>
+      </view>
+      <view class="tile" hover-class="tap-active" bindtap="onGoLedger">
+        <view class="tile-icon">💰</view>
+        <text class="tile-title ellipsis">寝室账本</text>
+        <text class="tile-sub ellipsis">{{ledgerSummary}}</text>
+      </view>
+    </view>
+  </view>
+</view>

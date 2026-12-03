@@ -1,0 +1,4 @@
+<view class="dinner-box row-between" hover-class="tap-active" bindtap="onGoLedger">
+  <text class="dinner-text">🍻 聚餐散场了？一键去记寝室聚餐 AA</text>
+  <text class="dinner-link">去账本 →</text>
+</view>

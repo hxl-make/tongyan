@@ -1,0 +1,106 @@
+.bal-card {
+  border-radius: 32rpx;
+  padding: 26rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.bal-in {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.bal-out {
+  background-color: var(--surface);
+  border: 2rpx solid var(--outline);
+  color: var(--text);
+}
+
+.bal-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.bal-num {
+  font-size: 44rpx;
+  font-weight: 800;
+}
+
+.transfer-list {
+  margin-top: 18rpx;
+}
+
+.transfer-row {
+  background-color: var(--tonal);
+  border-radius: 22rpx;
+  padding: 18rpx 24rpx;
+}
+
+.transfer-names {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.transfer-amt {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: var(--danger);
+}
+
+.aa-toggle {
+  padding: 26rpx 28rpx;
+}
+
+.aa-toggle-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.aa-inner {
+  padding: 24rpx 28rpx 28rpx;
+}
+
+.exp-total {
+  font-size: 31rpx;
+  font-weight: 800;
+  color: var(--text);
+  margin-left: 16rpx;
+}
+
+.exp-meta {
+  margin-top: 8rpx;
+}
+
+.share-list {
+  margin-top: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.share-row {
+  padding: 4rpx 0;
+}
+
+.share-name {
+  font-size: 26rpx;
+  color: var(--text);
+}
+
+.del-row {
+  margin-top: 14rpx;
+}
+
+.del-link {
+  font-size: 24rpx;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.meal-sec-head {
+  padding: 6rpx 6rpx 0;
+}

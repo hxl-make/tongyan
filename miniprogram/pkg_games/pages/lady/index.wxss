@@ -1,0 +1,72 @@
+.mini-box {
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  border-radius: 22rpx;
+  padding: 18rpx 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.lady-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.lady-top {
+  width: 100%;
+}
+
+.lady-next {
+  color: #B7EFE5;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.lady-rem {
+  background-color: var(--tabletop-card);
+  color: #FFFFFF;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.card-stage {
+  padding: 8rpx 0;
+}
+
+.lady-rule-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.rule-title {
+  color: #FFD54F;
+  font-size: 29rpx;
+  font-weight: 800;
+}
+
+.rule-desc {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 26rpx;
+}
+
+.rule-pen {
+  color: #B7EFE5;
+  font-size: 23rpx;
+}
+
+.lady-placeholder {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.lady-btns {
+  width: 100%;
+}

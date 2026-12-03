@@ -1,0 +1,55 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <view class="seg-bar">
+      <view class="seg-item {{tab === 0 ? 'seg-item-active' : ''}}" data-tab="0" bindtap="onSwitchTab">🌸 逛三园 3秒裁判</view>
+      <view class="seg-item {{tab === 1 ? 'seg-item-active' : ''}}" data-tab="1" bindtap="onSwitchTab">7️⃣ 逢七过拍手</view>
+    </view>
+
+    <!-- Tab 0: Garden 3s -->
+    <view wx:if="{{tab === 0}}" class="card stack">
+      <view class="row-between">
+        <text class="h2">当前主题：{{theme}}</text>
+        <text class="change-link" bindtap="onChangeTheme">换主题</text>
+      </view>
+
+      <text class="big-timer mono {{timedOut || isUrgent ? 'timer-danger' : ''}}">
+        {{timedOut ? '⏰ 超时出局！' : remainingText}}
+      </text>
+
+      <view class="progress-track">
+        <view class="progress-fill {{isUrgent ? 'progress-danger' : ''}}" style="width: {{progressPct}}%;"></view>
+      </view>
+
+      <text class="rhythm-sub {{timedOut ? 'timer-danger' : 'muted'}}">
+        {{timedOut ? '卡壳啦！本轮已连击 ' + streak + ' 次，受罚：' + penalty.sip : '已连击 ' + streak + ' 次 · 轮流说出一个不重复的词'}}
+      </text>
+
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onGardenTap">
+        <text>{{running ? '✅ 接上了！下一个人（重置 3 秒）' : '▶ 开始 3 秒接龙'}}</text>
+      </view>
+    </view>
+
+    <!-- Tab 1: Seven Pass -->
+    <view wx:else class="card stack">
+      <text class="rhythm-sub muted">逢含 7 或 7 的倍数拍手喊“过”</text>
+      <text class="big-num mono {{sevenErr ? 'timer-danger' : ''}}">{{curNum}}</text>
+      <text wx:if="{{sevenErr}}" class="rhythm-sub timer-danger">{{sevenErr}}</text>
+
+      <view wx:if="{{!sevenErr}}" class="row-gap">
+        <view class="btn btn-primary flex-1" hover-class="tap-active" bindtap="onSayNumber">
+          <text>直接喊 {{curNum}}</text>
+        </view>
+        <view class="btn btn-tonal flex-1" hover-class="tap-active" bindtap="onClapPass">
+          <text>👏 拍手喊过</text>
+        </view>
+      </view>
+      <view wx:else class="btn btn-primary" hover-class="tap-active" bindtap="onResetSeven">
+        <text>从 1 重新开始</text>
+      </view>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

@@ -1,0 +1,15 @@
+<view class="card">
+  <view class="pen-row">
+    <view
+      wx:for="{{modes}}"
+      wx:key="id"
+      class="pen-item {{current.id === item.id ? 'pen-item-active' : ''}}"
+      hover-class="tap-active"
+      data-id="{{item.id}}"
+      bindtap="onSelect"
+    >
+      <text>{{item.icon}} {{item.label}}</text>
+    </view>
+  </view>
+  <view class="pen-desc muted">轻罚：{{current.sip}} · 中罚：{{current.half}} · 重罚：{{current.full}}</view>
+</view>

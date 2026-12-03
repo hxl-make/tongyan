@@ -1,0 +1,26 @@
+.bomb-card {
+  padding: 36rpx 28rpx;
+}
+
+.bomb-center {
+  text-align: center;
+  display: block;
+}
+
+.bomb-range {
+  font-size: 72rpx;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: center;
+  display: block;
+}
+
+.bomb-boom {
+  color: var(--danger);
+}
+
+.bomb-boom-sub {
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 27rpx;
+}

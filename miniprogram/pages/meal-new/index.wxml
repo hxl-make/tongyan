@@ -1,0 +1,33 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="card stack">
+    <view>
+      <view class="field-label">快速填入</view>
+      <view class="wrap-row">
+        <view
+          wx:for="{{presets}}"
+          wx:key="*this"
+          class="chip"
+          hover-class="tap-active"
+          data-title="{{item}}"
+          bindtap="onPresetTap"
+        >
+          <text>{{item}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view>
+      <view class="field-label">带饭地点或标题</view>
+      <input class="input" placeholder="例如：二食堂二楼" maxlength="32" value="{{title}}" bindinput="onTitleInput" />
+    </view>
+
+    <view>
+      <view class="field-label">截单时间说明</view>
+      <input class="input" placeholder="例如：20 分钟后 / 11:45" maxlength="20" value="{{deadline}}" bindinput="onDeadlineInput" />
+    </view>
+
+    <view class="btn btn-primary" hover-class="tap-active" bindtap="onCreate">
+      <text>创建带饭卡</text>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,78 @@
+/* ===== Material 3 Community & Dorm Tools ===== */
+.co-page { display: grid; gap: 12px; min-width: 0; }
+.co-top, .co-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.co-actions { justify-content: flex-start; margin-top: 10px; }
+
+/* Compact Home Status Bar */
+.status-bar-card {
+  background: var(--md-card); border: 1px solid var(--md-outline);
+  border-radius: 16px; padding: 12px 14px; display: grid; gap: 10px;
+}
+.status-scroll {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+}
+.status-scroll::-webkit-scrollbar { display: none; }
+.status-chip {
+  flex: 0 0 auto; border: 1px solid var(--md-outline); background: var(--md-surface);
+  color: var(--md-ink); border-radius: 99px; padding: 6px 12px;
+  font-size: 12.5px; font-weight: 600; min-height: 34px;
+}
+.status-chip.active {
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  border-color: transparent;
+}
+
+/* Quiet Mode Hero */
+.co-night {
+  background: var(--md-primary); color: var(--md-on-primary);
+  border-radius: 20px; padding: 18px 20px;
+}
+.co-night p { font-size: 13px; opacity: .86; margin: 8px 0 0; }
+.co-dark-tag { background: rgba(255, 255, 255, .20); border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.co-hours { display: flex; align-items: baseline; gap: 10px; margin-top: 12px; }
+.co-hours b { font-size: 32px; line-height: 1; font-family: var(--mono); font-weight: 700; }
+.co-hours span { opacity: .82; font-size: 14px; }
+
+.co-form { display: grid; gap: 12px; margin-top: 10px; }
+.co-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.co-people { padding: 0; list-style: none; margin: 6px 0; }
+.co-people li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--md-outline); }
+.co-people li:last-child { border-bottom: 0; }
+.co-people small { margin-left: 6px; font-size: 11px; background: var(--md-primary-container); padding: 2px 6px; border-radius: 6px; color: var(--md-on-primary-container); font-weight: 650; }
+.co-people .co-yes { font-size: 13px; color: var(--md-ok); font-weight: 650; }
+
+/* Alert Banner (Only shown when active) */
+.md-banner {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 11px 14px; border-radius: 14px; font-size: 13.5px;
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+}
+.md-banner.warm { background: var(--md-warm-container); color: var(--md-on-warm-container); }
+.md-banner strong { display: block; font-size: 13px; margin-bottom: 2px; }
+
+/* Health Bars */
+.hp-list { display: grid; gap: 10px; margin-top: 10px; }
+.hp-item { padding: 12px 14px; border: 1px solid var(--md-outline); border-radius: 14px; background: var(--md-surface); display: grid; gap: 8px; }
+.hp-track { height: 7px; border-radius: 99px; background: var(--md-tonal-high); overflow: hidden; }
+.hp-fill { height: 100%; border-radius: 99px; transition: width .3s ease; background: var(--md-ok); }
+.hp-fill.mid { background: var(--md-warm); }
+.hp-fill.low { background: var(--md-error); }
+
+/* Soft Reminder Templates */
+.remind-grid { display: grid; gap: 8px; margin-top: 10px; }
+.remind-card {
+  text-align: left; padding: 11px 13px; border: 1px solid var(--md-outline); border-radius: 14px;
+  background: var(--md-surface); display: grid; gap: 3px;
+}
+.remind-card:hover { background: var(--md-tonal); }
+.remind-card small { color: var(--md-muted); font-size: 12.5px; }
+
+/* AC Thermostat */
+.ac-result {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 18px; border-radius: 16px; background: var(--md-primary); color: var(--md-on-primary);
+}
+.ac-temp { font: 700 34px/1 var(--mono); }
+
+.item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 0; border-top: 1px solid var(--md-outline); flex-wrap: wrap; }
+.item-row:first-of-type { border-top: 0; }

@@ -1,0 +1,79 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <view class="seg-bar">
+      <view class="seg-item {{tab === 0 ? 'seg-item-active' : ''}}" data-tab="0" bindtap="onSwitchTab">🔫 俄罗斯轮盘</view>
+      <view class="seg-item {{tab === 1 ? 'seg-item-active' : ''}}" data-tab="1" bindtap="onSwitchTab">💥 16宫格踩雷</view>
+    </view>
+
+    <!-- Tab 0: Russian Roulette -->
+    <view wx:if="{{tab === 0}}" class="card stack">
+      <view class="row-between">
+        <text class="h3">装弹数（共 6 弹槽）</text>
+        <view class="row-gap-sm">
+          <view class="chip {{bullets === 1 ? 'chip-active' : ''}}" data-n="1" bindtap="onSetBullets">1 发</view>
+          <view class="chip {{bullets === 2 ? 'chip-active' : ''}}" data-n="2" bindtap="onSetBullets">2 发</view>
+          <view class="chip {{bullets === 3 ? 'chip-active' : ''}}" data-n="3" bindtap="onSetBullets">3 发</view>
+        </view>
+      </view>
+
+      <view class="chambers-row">
+        <view wx:for="{{chambersView}}" wx:key="idx" class="chamber-dot {{item.cls}}">
+          <text>{{item.text}}</text>
+        </view>
+      </view>
+
+      <view class="banner {{banged ? 'banner-danger' : ''}} center-banner">
+        <text class="banner-title">{{rouletteStatus}}</text>
+      </view>
+
+      <view class="row-gap">
+        <view
+          class="btn btn-primary flex-1 {{banged || shotIndex >= 6 ? 'btn-disabled' : ''}}"
+          hover-class="tap-active"
+          bindtap="onPullTrigger"
+        >
+          <text>扣动扳机</text>
+        </view>
+        <view class="btn btn-tonal" hover-class="tap-active" bindtap="onReload">
+          <text>重新装弹</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tab 1: 4x4 Minefield -->
+    <view wx:else class="card stack-sm">
+      <view class="row-between">
+        <text class="h3">暗雷数（4×4 格子）</text>
+        <view class="row-gap-sm">
+          <view class="chip {{mineCount === 1 ? 'chip-active' : ''}}" data-n="1" bindtap="onSetMines">1 雷</view>
+          <view class="chip {{mineCount === 2 ? 'chip-active' : ''}}" data-n="2" bindtap="onSetMines">2 雷</view>
+          <view class="chip {{mineCount === 3 ? 'chip-active' : ''}}" data-n="3" bindtap="onSetMines">3 雷</view>
+          <view class="chip {{mineCount === 4 ? 'chip-active' : ''}}" data-n="4" bindtap="onSetMines">4 雷</view>
+        </view>
+      </view>
+
+      <view class="mine-grid">
+        <view
+          wx:for="{{tiles}}"
+          wx:key="idx"
+          class="mine-tile {{item.cls}}"
+          hover-class="tap-active"
+          data-idx="{{item.idx}}"
+          bindtap="onTapTile"
+        >
+          <text class="{{item.open ? 'mine-emoji' : 'mine-num'}}">{{item.text}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{mineHit}}" class="mine-hit-txt">💥 踩雷啦！请接受惩罚：{{penalty.half}}</view>
+
+      <view class="btn btn-tonal" hover-class="tap-active" bindtap="onResetMines">
+        <text>重新埋雷</text>
+      </view>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

@@ -1,0 +1,72 @@
+<view class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. Merit & Shield Strip -->
+    <view class="card">
+      <view class="row-between">
+        <view>
+          <view class="muted">{{meName}} 的团建资产</view>
+          <view class="row-gap asset-row">
+            <text class="asset-merit">⭐ 功德 {{merit}}</text>
+            <text class="asset-shield">🛡️ 金牌 {{shields}}</text>
+          </view>
+        </view>
+        <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onBuyShield">
+          <text>{{shieldCost}}分换金牌</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 2. Filter Chips -->
+    <scroll-view scroll-x class="scroll-x">
+      <view class="scroll-x-inner">
+        <view
+          wx:for="{{filters}}"
+          wx:key="*this"
+          class="chip {{activeFilter === item ? 'chip-solid' : ''}}"
+          hover-class="tap-active"
+          data-tab="{{item}}"
+          bindtap="onSelectFilter"
+        >
+          <text>{{item}}</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <!-- 3. 2-Column Game Grid -->
+    <view class="grid-2">
+      <view
+        wx:for="{{games}}"
+        wx:key="id"
+        class="game-tile"
+        hover-class="tap-active"
+        data-url="{{item.url}}"
+        bindtap="onOpenGame"
+      >
+        <view class="row-between">
+          <view class="game-icon-box">
+            <text>{{item.icon}}</text>
+          </view>
+          <view wx:if="{{item.badge}}" class="pill pill-primary">
+            <text>{{item.badge}}</text>
+          </view>
+        </view>
+        <text class="game-title ellipsis">{{item.title}}</text>
+        <text class="game-sub ellipsis">{{item.subtitle}}</text>
+      </view>
+    </view>
+
+    <!-- 4. Recent Game History -->
+    <block wx:if="{{history.length > 0}}">
+      <view class="sec-head">
+        <text class="sec-title">最近战绩</text>
+        <text class="sec-trailing">{{history.length}} 场</text>
+      </view>
+      <view class="card">
+        <view wx:for="{{history}}" wx:key="id" class="hist-item {{index < history.length - 1 ? 'hist-border' : ''}}">
+          <view class="hist-name">{{item.gameName}}</view>
+          <view class="muted">{{item.summary}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

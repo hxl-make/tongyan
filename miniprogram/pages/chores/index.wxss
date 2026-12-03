@@ -1,0 +1,53 @@
+.area-list {
+  margin-top: 20rpx;
+}
+
+.area-box {
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  border-radius: 26rpx;
+  padding: 22rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.area-bar {
+  margin: 2rpx 0;
+}
+
+.chore-tasks {
+  margin-top: 8rpx;
+}
+
+.rot-list {
+  margin-top: 16rpx;
+}
+
+.rot-row {
+  padding: 16rpx 0;
+  border-top: 2rpx solid var(--outline);
+}
+
+.rot-name {
+  font-size: 28rpx;
+  color: var(--text);
+}
+
+.rot-cur {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--ok);
+}
+
+.chore-btn {
+  margin-top: 20rpx;
+}
+
+.swap-hint {
+  margin: 20rpx 0 12rpx;
+}
+
+.log-list {
+  margin-top: 14rpx;
+}

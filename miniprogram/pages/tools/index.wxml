@@ -1,0 +1,90 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. AC Consensus -->
+    <view class="card stack-sm">
+      <view class="row-between">
+        <text class="h2">空调温度盲选折中器</text>
+        <text class="muted">{{voteCount}} 人表态</text>
+      </view>
+
+      <view class="hero-card row-between ac-banner">
+        <view class="flex-1">
+          <view class="ac-head">{{acHeadline}}</view>
+          <view class="ac-sub">{{acSub}}</view>
+        </view>
+        <text class="ac-temp mono">{{acTempText}}</text>
+      </view>
+
+      <view class="row-between">
+        <text class="h3">最低 {{minTemp}}℃</text>
+        <view class="row-gap-sm">
+          <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onMinDec">−</view>
+          <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onMinInc">+</view>
+        </view>
+      </view>
+
+      <view class="row-between">
+        <text class="h3">最高 {{maxTemp}}℃</text>
+        <view class="row-gap-sm">
+          <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onMaxDec">−</view>
+          <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onMaxInc">+</view>
+        </view>
+      </view>
+
+      <view class="row-gap">
+        <view class="btn btn-primary flex-1" hover-class="tap-active" bindtap="onVoteAc">
+          <text>提交我的温度</text>
+        </view>
+        <view wx:if="{{voteCount > 0}}" class="btn btn-tonal" hover-class="tap-active" bindtap="onClearAc">
+          <text>重置</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 2. Shared Items -->
+    <view class="card stack-sm">
+      <text class="h2">公共共享物与借还登记</text>
+      <view class="row-gap-sm">
+        <input class="input flex-1" placeholder="物品名（如：卷尺）" maxlength="24" value="{{itemName}}" bindinput="onItemNameInput" />
+        <input class="input note-in" placeholder="位置" maxlength="36" value="{{itemNote}}" bindinput="onItemNoteInput" />
+        <view class="btn btn-primary btn-sm" hover-class="tap-active" bindtap="onAddItem">登记</view>
+      </view>
+
+      <view wx:for="{{sharedItems}}" wx:key="id" class="item-row row-between">
+        <view class="flex-1">
+          <view class="h3">{{item.name}}</view>
+          <view class="item-status {{item.borrowed ? 'st-busy' : 'st-free'}}">{{item.statusText}}</view>
+        </view>
+        <view class="row-gap-sm">
+          <view
+            class="btn btn-tonal btn-sm"
+            hover-class="tap-active"
+            data-id="{{item.id}}"
+            data-borrowed="{{item.borrowed}}"
+            bindtap="onToggleBorrow"
+          >
+            <text>{{item.borrowed ? '归还' : '借用'}}</text>
+          </view>
+          <text class="del-txt" data-id="{{item.id}}" bindtap="onRemoveItem">删</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 3. Pinned Notices -->
+    <view class="card stack-sm">
+      <text class="h2">置顶公告栏</text>
+      <view class="row-gap-sm">
+        <input class="input flex-1" placeholder="输入寝室公告内容" maxlength="80" value="{{noticeText}}" bindinput="onNoticeInput" />
+        <view class="btn btn-primary btn-sm" hover-class="tap-active" bindtap="onAddNotice">发布</view>
+      </view>
+
+      <view wx:for="{{notices}}" wx:key="id" class="item-row row-between">
+        <view class="flex-1">
+          <view class="h3">📌 {{item.text}}</view>
+          <view class="muted">{{item.authorName}}</view>
+        </view>
+        <text class="del-txt" data-id="{{item.id}}" bindtap="onRemoveNotice">撤下</text>
+      </view>
+    </view>
+  </view>
+</view>

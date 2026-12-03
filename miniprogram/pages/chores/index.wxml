@@ -1,0 +1,80 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. Health HP Areas -->
+    <view class="card">
+      <view class="row-between">
+        <text class="h2">洁净度血条</text>
+        <view class="pill pill-warm"><text>清理赚功德分</text></view>
+      </view>
+      <view class="stack-sm area-list">
+        <view wx:for="{{areas}}" wx:key="id" class="area-box">
+          <view class="row-between">
+            <text class="h3">{{item.icon}} {{item.name}}</text>
+            <view class="pill {{item.isLow ? 'pill-danger' : 'pill-primary'}}">
+              <text>{{item.hp}}%</text>
+            </view>
+          </view>
+          <view class="progress-track area-bar">
+            <view class="progress-fill {{item.hpClass}}" style="width: {{item.hp}}%;"></view>
+          </view>
+          <view class="row-between">
+            <text class="muted">{{item.lastText}}</text>
+            <view class="row-gap-sm">
+              <view class="btn btn-outline btn-sm" hover-class="tap-active" data-id="{{item.id}}" bindtap="onReportLow">
+                <text>告急</text>
+              </view>
+              <view class="btn btn-primary btn-sm" hover-class="tap-active" data-id="{{item.id}}" bindtap="onCleanArea">
+                <text>已清理 +{{item.merit}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 2. Chore Rotation -->
+    <view class="card">
+      <view class="row-between">
+        <text class="h2">值日轮换</text>
+        <view class="pill pill-primary"><text>当值：{{curDutyName}}</text></view>
+      </view>
+      <view class="muted chore-tasks">职责：{{tasksText}}</view>
+
+      <view class="rot-list">
+        <view wx:for="{{rotationList}}" wx:key="id" class="rot-row row-between">
+          <text class="rot-name">{{item.label}}</text>
+          <text class="{{item.isCurrent ? 'rot-cur' : 'muted'}}">{{item.isCurrent ? '今日当值' : '顺位'}}</text>
+        </view>
+      </view>
+
+      <view class="btn btn-primary chore-btn" hover-class="tap-active" bindtap="onCompleteChore">
+        <text>{{isMyDuty ? '完成今日值日 (+15 功德)' : '热心代劳值日 (+20 功德)'}}</text>
+      </view>
+
+      <block wx:if="{{others.length > 0}}">
+        <view class="muted swap-hint">临时有事？点室友互换排班顺位</view>
+        <view class="wrap-row">
+          <view
+            wx:for="{{others}}"
+            wx:key="id"
+            class="chip"
+            hover-class="tap-active"
+            data-id="{{item.id}}"
+            data-name="{{item.name}}"
+            bindtap="onSwapWith"
+          >
+            <text>与 {{item.name}} 互换</text>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 3. Recent Chore Logs -->
+    <view wx:if="{{logs.length > 0}}" class="card">
+      <text class="h3">近期值日记录</text>
+      <view class="stack-sm log-list">
+        <view wx:for="{{logs}}" wx:key="id" class="muted">✅ {{item.text}}</view>
+      </view>
+    </view>
+  </view>
+</view>

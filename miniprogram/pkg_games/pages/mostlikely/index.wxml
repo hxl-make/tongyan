@@ -1,0 +1,49 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- Prompt Hero -->
+    <view class="hero-card stack-sm">
+      <view class="row-between">
+        <view class="ml-pill"><text>室友盲投评比</text></view>
+        <text class="ml-next" bindtap="onNextPrompt">换一题</text>
+      </view>
+      <text class="ml-prompt">{{prompt}}</text>
+    </view>
+
+    <!-- Voting or Results -->
+    <view class="card stack-sm">
+      <block wx:if="{{!done}}">
+        <text class="h2">请传给 {{voterName}} 秘密投票（{{voterIdx + 1}}/{{players.length}}）</text>
+        <view class="stack-sm ml-opts">
+          <view
+            wx:for="{{players}}"
+            wx:key="*this"
+            class="btn btn-tonal"
+            hover-class="tap-active"
+            data-name="{{item}}"
+            bindtap="onVote"
+          >
+            <text>投给 {{item}}</text>
+          </view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <text class="h2">👑 票选结果揭晓</text>
+        <view class="stack-sm ml-opts">
+          <view wx:for="{{results}}" wx:key="name" class="res-item">
+            <view class="row-between">
+              <text class="h3">{{item.displayName}}</text>
+              <text class="res-votes">{{item.votes}} 票</text>
+            </view>
+            <view class="progress-track res-bar">
+              <view class="progress-fill {{item.isTop ? '' : 'res-bar-muted'}}" style="width: {{item.pct}}%;"></view>
+            </view>
+          </view>
+        </view>
+        <view class="btn btn-primary ml-next-btn" hover-class="tap-active" bindtap="onNextPrompt">
+          <text>下一题</text>
+        </view>
+      </block>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "数字炸弹",
+  "usingComponents": {
+    "penalty-bar": "/components/penalty-bar/index",
+    "dinner-banner": "/components/dinner-banner/index"
+  }
+}

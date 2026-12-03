@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "趣味炸金花",
+  "usingComponents": {
+    "poker-card": "/components/poker-card/index",
+    "penalty-bar": "/components/penalty-bar/index",
+    "dinner-banner": "/components/dinner-banner/index"
+  }
+}

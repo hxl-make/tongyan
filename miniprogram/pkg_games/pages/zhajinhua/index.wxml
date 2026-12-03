@@ -1,0 +1,89 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <view class="banner banner-warm">
+      <text class="banner-text">🎭 纯寝室饮品/大冒险积分娱乐 · 无任何真实金钱与充值</text>
+    </view>
+
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <view class="tabletop stack-sm">
+      <view class="row-between">
+        <text class="pot-txt">奖池：{{pot}} 饮品分</text>
+        <view class="row-gap-sm">
+          <text class="rule-lbl">235压豹子</text>
+          <switch checked="{{rule235}}" color="#74D7CB" bindchange="onToggleRule235" />
+        </view>
+      </view>
+
+      <!-- Seats -->
+      <view
+        wx:for="{{seats}}"
+        wx:key="idx"
+        class="tabletop-box seat-box {{item.folded ? 'seat-folded' : ''}}"
+      >
+        <view class="row-between seat-head">
+          <text class="seat-name">{{item.displayName}}</text>
+          <view class="row-gap-sm">
+            <view class="seat-pill">{{item.evalLabel}}</view>
+            <text class="seat-bet mono">已押 {{item.bet}}</text>
+          </view>
+        </view>
+
+        <view class="row-gap seat-cards">
+          <poker-card
+            wx:for="{{item.cards}}"
+            wx:for-item="c"
+            wx:key="index"
+            card="{{c}}"
+            faceUp="{{item.reveal}}"
+            compact="{{true}}"
+          />
+        </view>
+
+        <view wx:if="{{item.canCompare}}" class="seat-cmp">
+          <view
+            class="btn btn-tonal btn-sm"
+            hover-class="tap-active"
+            data-idx="{{item.idx}}"
+            bindtap="onCompare"
+          >
+            <text>⚔️ 与 {{item.name}} 比牌</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Log or Result -->
+      <view class="log-box">
+        <text class="{{resultText ? 'log-win' : 'log-normal'}}">{{resultText ? resultText : logText}}</text>
+      </view>
+
+      <!-- Controls -->
+      <block wx:if="{{!finished}}">
+        <view class="row-gap-sm">
+          <view wx:if="{{!mePeeked}}" class="btn btn-tonal flex-1" hover-class="tap-active" bindtap="onPeek">
+            <text>👀 看牌</text>
+          </view>
+          <view class="btn btn-mint flex-1" hover-class="tap-active" bindtap="onCall">
+            <text>{{mePeeked ? '跟注' : '闷跟'}} +{{callCost}}</text>
+          </view>
+          <view class="btn btn-table-outline" hover-class="tap-active" bindtap="onRaise">
+            <text>加注</text>
+          </view>
+        </view>
+        <view class="row-gap-sm">
+          <view class="btn btn-fold flex-1" hover-class="tap-active" bindtap="onFold">
+            <text>弃牌认输</text>
+          </view>
+          <view class="btn btn-tonal flex-1" hover-class="tap-active" bindtap="onShowdown">
+            <text>直接全员摊牌</text>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="btn btn-mint" hover-class="tap-active" bindtap="onNextRound">
+        <text>再来一局</text>
+      </view>
+    </view>
+
+    <dinner-banner />
+  </view>
+</view>

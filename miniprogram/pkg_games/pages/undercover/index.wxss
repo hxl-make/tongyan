@@ -1,0 +1,53 @@
+.uc-label {
+  margin-top: 8rpx;
+}
+
+.uc-btn {
+  margin-top: 10rpx;
+}
+
+.uc-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28rpx;
+  padding: 46rpx 36rpx;
+}
+
+.uc-step {
+  color: #B7EFE5;
+  font-size: 26rpx;
+}
+
+.uc-player {
+  color: #FFFFFF;
+  font-size: 52rpx;
+  font-weight: 800;
+}
+
+.uc-word-box {
+  width: 100%;
+  padding: 46rpx 24rpx;
+  text-align: center;
+}
+
+.uc-word-shown {
+  color: #FFD54F;
+  font-size: 54rpx;
+  font-weight: 800;
+}
+
+.uc-word-hidden {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.uc-full {
+  width: 100%;
+}
+
+.vote-row {
+  padding: 18rpx 0;
+  border-top: 2rpx solid var(--outline);
+}

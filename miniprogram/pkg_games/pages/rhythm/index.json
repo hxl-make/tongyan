@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "逛三园与逢七过",
+  "usingComponents": {
+    "penalty-bar": "/components/penalty-bar/index",
+    "dinner-banner": "/components/dinner-banner/index"
+  }
+}

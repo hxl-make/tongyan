@@ -1,0 +1,87 @@
+.excuse-txt {
+  font-size: 24rpx;
+  color: var(--warm);
+}
+
+.winner-box {
+  background-color: var(--ground);
+  border: 2rpx solid var(--outline);
+  border-radius: 24rpx;
+  padding: 20rpx;
+}
+
+.winner-actions {
+  margin-top: 14rpx;
+}
+
+.shield-log {
+  font-size: 24rpx;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.wheel-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16rpx 0;
+}
+
+.wheel-canvas {
+  width: 480rpx;
+  height: 480rpx;
+}
+
+.finger-pad {
+  position: relative;
+  width: 100%;
+  height: 600rpx;
+  border-radius: 34rpx;
+  background-color: var(--tabletop);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.finger-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  pointer-events: none;
+}
+
+.finger-msg {
+  color: #FFFFFF;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.finger-sub {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 24rpx;
+}
+
+.finger-ring {
+  position: absolute;
+  width: 112rpx;
+  height: 112rpx;
+  margin-left: -56rpx;
+  margin-top: -56rpx;
+  border-radius: 999rpx;
+  border: 6rpx solid #FFFFFF;
+  box-shadow: 0 0 0 22rpx rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.finger-ring-win {
+  width: 152rpx;
+  height: 152rpx;
+  margin-left: -76rpx;
+  margin-top: -76rpx;
+  border-width: 10rpx;
+  box-shadow: 0 0 0 32rpx rgba(255, 213, 79, 0.38);
+}

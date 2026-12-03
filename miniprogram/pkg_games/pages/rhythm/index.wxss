@@ -1,0 +1,32 @@
+.change-link {
+  font-size: 26rpx;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.big-timer {
+  font-size: 74rpx;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: center;
+  display: block;
+}
+
+.big-num {
+  font-size: 92rpx;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: center;
+  display: block;
+}
+
+.timer-danger {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.rhythm-sub {
+  text-align: center;
+  display: block;
+  font-size: 26rpx;
+}

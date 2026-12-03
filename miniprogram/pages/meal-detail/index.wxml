@@ -1,0 +1,137 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view wx:if="{{!order}}" class="card">
+    <text class="muted">找不到这张带饭卡</text>
+  </view>
+
+  <view wx:else class="stack">
+    <!-- Summary Header Card -->
+    <view class="card">
+      <view class="row-between">
+        <text class="h2">{{order.title}}</text>
+        <view class="pill pill-primary"><text>{{order.phaseLabel}}</text></view>
+      </view>
+      <view class="muted meal-meta">{{order.metaText}}</view>
+
+      <block wx:if="{{order.items.length > 0 && order.phase !== 'billed'}}">
+        <view class="item-list">
+          <view wx:for="{{order.items}}" wx:key="memberId" class="item-row">
+            <view class="h3">{{item.memberName}} · {{item.dish}}</view>
+            <view wx:if="{{item.note}}" class="muted">{{item.note}}</view>
+          </view>
+        </view>
+      </block>
+
+      <view class="row-gap-sm meal-share-bar">
+        <view class="btn btn-tonal btn-sm flex-1" hover-class="tap-active" bindtap="onCopyBill">
+          <text>📋 复制清单发群</text>
+        </view>
+        <button class="btn btn-outline btn-sm flex-1" open-type="share">📤 转发微信好友</button>
+      </view>
+    </view>
+
+    <!-- Phase 1: Open -->
+    <view wx:if="{{order.phase === 'open'}}" class="card stack-sm">
+      <text class="h3">添加 / 修改点单</text>
+      <view class="wrap-row">
+        <view
+          wx:for="{{members}}"
+          wx:key="id"
+          class="chip {{selectedMemberId === item.id ? 'chip-active' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="onSelectMember"
+        >
+          <text>{{item.name}}</text>
+        </view>
+      </view>
+      <view>
+        <view class="field-label">想带的菜品</view>
+        <input class="input" placeholder="如：黄焖鸡微辣加金针菇" maxlength="32" value="{{dish}}" bindinput="onDishInput" />
+      </view>
+      <view>
+        <view class="field-label">口味备注（选填）</view>
+        <input class="input" placeholder="如：不要香菜 / 多加汤" maxlength="40" value="{{note}}" bindinput="onNoteInput" />
+      </view>
+      <view class="row-gap">
+        <view class="btn btn-primary flex-1" hover-class="tap-active" bindtap="onSaveDish">
+          <text>保存点单</text>
+        </view>
+        <view class="btn btn-tonal" hover-class="tap-active" bindtap="onCloseOrder">
+          <text>立即截单</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Phase 2: Buying / Proportional Split -->
+    <view wx:if="{{order.phase === 'buying'}}" class="card stack-sm">
+      <text class="h2">核实采购与比例分摊</text>
+      <text class="muted">填写每份实际商品价（缺货填 0），优惠和配送费自动按原价比例精确到分。</text>
+
+      <view wx:for="{{order.items}}" wx:key="memberId">
+        <view class="field-label">{{item.memberName}} · {{item.dish}}（元）</view>
+        <input
+          class="input"
+          type="digit"
+          placeholder="例如 12.00，缺货填 0"
+          data-member-id="{{item.memberId}}"
+          value="{{goodsInputs[item.memberId]}}"
+          bindinput="onGoodsInput"
+        />
+      </view>
+
+      <view class="grid-2">
+        <view>
+          <view class="field-label">整单优惠（元）</view>
+          <input class="input" type="digit" placeholder="0" value="{{discountInput}}" bindinput="onDiscountInput" />
+        </view>
+        <view>
+          <view class="field-label">配送费（元）</view>
+          <input class="input" type="digit" placeholder="0" value="{{deliveryInput}}" bindinput="onDeliveryInput" />
+        </view>
+      </view>
+
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onConfirmBill">
+        <text>确认生成精准分账</text>
+      </view>
+    </view>
+
+    <!-- Phase 3: Billed -->
+    <view wx:if="{{order.phase === 'billed'}}" class="card">
+      <view class="row-between bill-head">
+        <text class="h3">全单实付</text>
+        <text class="bill-total mono">{{order.totalText}}</text>
+      </view>
+      <view wx:for="{{order.items}}" wx:key="memberId" class="bill-item">
+        <view class="row-between">
+          <text class="h3">{{item.memberName}} · {{item.dish}}</text>
+          <text class="bill-amt mono">{{item.finalText}}</text>
+        </view>
+        <block wx:if="{{item.bought}}">
+          <view class="muted bill-sub">{{item.breakdownText}}</view>
+          <view class="row-between bill-act">
+            <view class="pill {{item.isSettled ? 'pill-ok' : ''}}"><text>{{item.paymentLabel}}</text></view>
+            <view
+              wx:if="{{item.payment === 'due'}}"
+              class="btn btn-tonal btn-sm"
+              hover-class="tap-active"
+              data-member-id="{{item.memberId}}"
+              data-next="sent"
+              bindtap="onUpdatePayment"
+            >
+              <text>标为已转</text>
+            </view>
+            <view
+              wx:if="{{item.payment === 'sent'}}"
+              class="btn btn-primary btn-sm"
+              hover-class="tap-active"
+              data-member-id="{{item.memberId}}"
+              data-next="done"
+              bindtap="onUpdatePayment"
+            >
+              <text>确认到账</text>
+            </view>
+          </view>
+        </block>
+      </view>
+    </view>
+  </view>
+</view>

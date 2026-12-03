@@ -1,0 +1,101 @@
+<view class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <penalty-bar modeId="{{penalty.id}}" bind:change="onPenaltyChange" />
+
+    <!-- 2x2 Live Tracker -->
+    <view class="card stack-sm">
+      <text class="h3">本局实时身份牌追踪</text>
+      <view class="grid-2">
+        <view class="mini-box">
+          <text class="muted">👑 陪喝小姐(2)</text>
+          <text class="h3 ellipsis">{{ladyHolder}}</text>
+        </view>
+        <view class="mini-box">
+          <text class="muted">🚻 厕所牌(8)</text>
+          <text class="h3 ellipsis">{{toiletHolder}}</text>
+        </view>
+        <view class="mini-box">
+          <text class="muted">🤪 神经病(10)</text>
+          <text class="h3 ellipsis">{{crazyHolder}}</text>
+        </view>
+        <view class="mini-box">
+          <text class="muted">💣 公杯 K 进度</text>
+          <text class="h3 ellipsis">{{kingText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tabletop -->
+    <view class="tabletop lady-table">
+      <view class="row-between lady-top">
+        <text class="lady-next">下一位抽牌：{{activePlayer}}</text>
+        <view class="lady-rem">余牌 {{deckCount}}/52</view>
+      </view>
+
+      <view class="card-stage">
+        <poker-card card="{{currentCard}}" faceUp="{{!!currentCard}}" />
+      </view>
+
+      <view wx:if="{{currentCard && currentRule}}" class="tabletop-box lady-rule-box">
+        <view class="rule-title">{{currentDrawer}} 抽到 {{currentCard.symbol}}{{currentCard.rank}} · {{currentRule.title}}</view>
+        <view class="rule-desc">{{currentRule.desc}}</view>
+        <view class="rule-pen">当前惩罚参考：{{penaltyHint}}</view>
+      </view>
+      <view wx:else class="lady-placeholder">点击下方按钮开始翻牌，A–K 规则支持自定义修改</view>
+
+      <view class="row-gap lady-btns">
+        <view class="btn btn-mint flex-1" hover-class="tap-active" bindtap="onDrawNext">
+          <text>🃏 翻下一张牌</text>
+        </view>
+        <view class="btn btn-table-outline" hover-class="tap-active" bindtap="onReshuffle">
+          <text>洗牌</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Extra Guests & Custom Rules -->
+    <view class="card stack-sm">
+      <text class="h3">临时加友 & 自定义 A–K 寝室牌规</text>
+      <view class="row-gap-sm">
+        <input class="input flex-1" placeholder="加一位外寝朋友" maxlength="8" value="{{extraGuest}}" bindinput="onGuestInput" />
+        <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onAddGuest">加入</view>
+      </view>
+      <view class="muted">点击牌面可自定义规则：</view>
+      <scroll-view scroll-x class="scroll-x">
+        <view class="scroll-x-inner">
+          <view
+            wx:for="{{rankChips}}"
+            wx:key="rank"
+            class="chip"
+            hover-class="tap-active"
+            data-rank="{{item.rank}}"
+            bindtap="onOpenRuleEdit"
+          >
+            <text>{{item.label}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <dinner-banner />
+  </view>
+
+  <!-- Custom Rule Modal -->
+  <view wx:if="{{editingRank}}" class="modal-mask" catchtap="onCloseRuleEdit">
+    <view class="modal-card stack-sm" catchtap="noop">
+      <text class="h2">自定义牌面 [{{editingRank}}] 规则</text>
+      <view>
+        <view class="field-label">规则名</view>
+        <input class="input" maxlength="16" value="{{editTitle}}" bindinput="onEditTitleInput" />
+      </view>
+      <view>
+        <view class="field-label">规则说明</view>
+        <textarea class="textarea" maxlength="80" value="{{editDesc}}" bindinput="onEditDescInput" />
+      </view>
+      <view class="row-gap">
+        <view class="btn btn-outline flex-1" bindtap="onCloseRuleEdit"><text>取消</text></view>
+        <view class="btn btn-primary flex-1" bindtap="onSaveRule"><text>保存</text></view>
+      </view>
+    </view>
+  </view>
+</view>

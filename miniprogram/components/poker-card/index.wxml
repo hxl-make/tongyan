@@ -1,0 +1,16 @@
+<view wx:if="{{!faceUp || !card}}" class="poker-back {{compact ? 'poker-compact' : ''}}">
+  <view class="poker-back-inner">
+    <text class="poker-back-text">同檐</text>
+  </view>
+</view>
+<view wx:else class="poker-front {{compact ? 'poker-compact' : ''}} {{card.isRed ? 'poker-red' : 'poker-black'}}">
+  <view class="poker-corner">
+    <text class="poker-rank">{{card.rank}}</text>
+    <text class="poker-suit-sm">{{card.symbol}}</text>
+  </view>
+  <text class="poker-suit-center">{{card.symbol}}</text>
+  <view class="poker-corner poker-corner-br">
+    <text class="poker-rank">{{card.rank}}</text>
+    <text class="poker-suit-sm">{{card.symbol}}</text>
+  </view>
+</view>

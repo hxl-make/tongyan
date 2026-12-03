@@ -1,0 +1,19 @@
+{
+  "name": "同檐 · 寝室协作与聚会",
+  "short_name": "同檐",
+  "description": "简洁直观的安卓风格寝室 App：顺路带饭、AA分账、状态牌、值日血条、天选打工人抽签与酒局团建小游戏。",
+  "start_url": "/#home",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5F7F6",
+  "theme_color": "#006A60",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/brand.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+.ac-banner {
+  padding: 26rpx 28rpx;
+  border-radius: 26rpx;
+}
+
+.ac-head {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.ac-sub {
+  font-size: 23rpx;
+  opacity: 0.85;
+  margin-top: 6rpx;
+}
+
+.ac-temp {
+  font-size: 56rpx;
+  font-weight: 800;
+  margin-left: 16rpx;
+}
+
+.note-in {
+  width: 170rpx;
+  flex-shrink: 0;
+}
+
+.item-row {
+  border-top: 2rpx solid var(--outline);
+  padding-top: 16rpx;
+}
+
+.item-status {
+  font-size: 23rpx;
+  margin-top: 4rpx;
+}
+
+.st-free {
+  color: var(--ok);
+}
+
+.st-busy {
+  color: var(--danger);
+}
+
+.del-txt {
+  font-size: 24rpx;
+  color: var(--danger);
+  font-weight: 600;
+  padding: 8rpx 10rpx;
+}

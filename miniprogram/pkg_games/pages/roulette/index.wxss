@@ -1,0 +1,82 @@
+.chambers-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 8rpx 4rpx;
+}
+
+.chamber-dot {
+  width: 82rpx;
+  height: 82rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  font-weight: 800;
+}
+
+.ch-idle {
+  background-color: var(--tonal);
+  color: var(--text);
+}
+
+.ch-safe {
+  background-color: var(--ok-container);
+  color: var(--ok);
+}
+
+.ch-boom {
+  background-color: var(--danger);
+  color: #FFFFFF;
+}
+
+.center-banner {
+  justify-content: center;
+  text-align: center;
+}
+
+.mine-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16rpx;
+}
+
+.mine-tile {
+  aspect-ratio: 1;
+  border-radius: 22rpx;
+  border: 2rpx solid var(--outline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 136rpx;
+}
+
+.tile-closed {
+  background-color: var(--tonal);
+  color: var(--text);
+}
+
+.tile-safe {
+  background-color: var(--ok-container);
+}
+
+.tile-boom {
+  background-color: var(--danger-container);
+}
+
+.mine-num {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.mine-emoji {
+  font-size: 44rpx;
+}
+
+.mine-hit-txt {
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 28rpx;
+  text-align: center;
+}

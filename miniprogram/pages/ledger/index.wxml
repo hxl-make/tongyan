@@ -1,0 +1,191 @@
+<view class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <!-- 1. Balance Cards -->
+    <view class="grid-2">
+      <view class="bal-card bal-in">
+        <text class="bal-label">我待收</text>
+        <text class="bal-num mono">{{incomingText}}</text>
+      </view>
+      <view class="bal-card bal-out">
+        <text class="bal-label muted">我待付</text>
+        <text class="bal-num mono">{{outgoingText}}</text>
+      </view>
+    </view>
+
+    <!-- 2. Minimum Transfers -->
+    <view wx:if="{{transfers.length > 0}}" class="card">
+      <view class="row-between">
+        <text class="h2">最少转账清账方案</text>
+        <view class="pill pill-primary" hover-class="tap-active" bindtap="onCopySettlement">
+          <text>复制发群</text>
+        </view>
+      </view>
+      <view class="stack-sm transfer-list">
+        <view wx:for="{{transfers}}" wx:key="index" class="transfer-row row-between">
+          <text class="transfer-names">{{item.fromName}}  →  {{item.toName}}</text>
+          <text class="transfer-amt mono">{{item.amountText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 3. Collapsible Add AA Drawer -->
+    <view class="card-flush">
+      <view class="aa-toggle row-between" hover-class="tap-active" bindtap="onToggleAa">
+        <text class="aa-toggle-title">+ 记一笔公共 AA（水电 / 日用 / 聚餐）</text>
+        <text class="muted">{{expandAa ? '收起 ▴' : '展开 ▾'}}</text>
+      </view>
+      <view wx:if="{{expandAa}}" class="aa-form">
+        <view class="divider"></view>
+        <view class="stack-sm aa-inner">
+          <view>
+            <view class="field-label">支出名称</view>
+            <input class="input" placeholder="如：12月电费 / 烧烤聚餐 / 卷纸" maxlength="36" value="{{title}}" bindinput="onTitleInput" />
+          </view>
+
+          <view>
+            <view class="field-label">支出分类</view>
+            <scroll-view scroll-x class="scroll-x">
+              <view class="scroll-x-inner">
+                <view
+                  wx:for="{{categories}}"
+                  wx:key="*this"
+                  class="chip {{category === item ? 'chip-active' : ''}}"
+                  data-cat="{{item}}"
+                  bindtap="onSelectCategory"
+                >
+                  <text>{{item}}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+
+          <view>
+            <view class="field-label">总金额（元）</view>
+            <input class="input" type="digit" placeholder="例如 60.00" value="{{amountText}}" bindinput="onAmountInput" />
+          </view>
+
+          <view>
+            <view class="field-label">谁垫付的</view>
+            <view class="wrap-row">
+              <view
+                wx:for="{{members}}"
+                wx:key="id"
+                class="chip {{payerId === item.id ? 'chip-active' : ''}}"
+                data-id="{{item.id}}"
+                bindtap="onSelectPayer"
+              >
+                <text>{{item.payerLabel}}</text>
+              </view>
+            </view>
+          </view>
+
+          <view>
+            <view class="field-label">参与分摊的室友</view>
+            <view class="wrap-row">
+              <view
+                wx:for="{{members}}"
+                wx:key="id"
+                class="chip {{item.selected ? 'chip-active' : ''}}"
+                data-id="{{item.id}}"
+                bindtap="onToggleParticipant"
+              >
+                <text>{{item.selected ? '✓ ' : ''}}{{item.name}}</text>
+              </view>
+            </view>
+          </view>
+
+          <view>
+            <view class="field-label">备注（选填）</view>
+            <input class="input" placeholder="例如：小票已拍在寝室群" maxlength="60" value="{{note}}" bindinput="onNoteInput" />
+          </view>
+
+          <view class="btn btn-primary" hover-class="tap-active" bindtap="onSaveExpense">
+            <text>保存这笔 AA</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 4. Shared AA Expenses List -->
+    <view class="sec-head">
+      <text class="sec-title">公共 AA 账单</text>
+      <text class="sec-trailing">{{expenses.length}} 笔</text>
+    </view>
+    <view wx:if="{{expenses.length === 0}}" class="card">
+      <text class="muted">暂无公共 AA 记录，水电费和聚餐小票点上方即可添加。</text>
+    </view>
+    <view wx:for="{{expenses}}" wx:key="id" class="card">
+      <view class="row-between">
+        <view class="row-gap-sm flex-1">
+          <view class="pill pill-warm"><text>{{item.category}}</text></view>
+          <text class="h3 ellipsis">{{item.title}}</text>
+        </view>
+        <text class="exp-total mono">{{item.totalText}}</text>
+      </view>
+      <view class="muted exp-meta">{{item.metaText}}</view>
+
+      <view wx:if="{{item.activeShares.length > 0}}" class="share-list">
+        <view wx:for="{{item.activeShares}}" wx:for-item="sh" wx:key="memberId" class="share-row row-between">
+          <view class="row-gap-sm">
+            <text class="share-name">{{sh.memberName}} {{sh.amountText}}</text>
+            <view class="pill {{sh.status === 'done' ? 'pill-ok' : ''}}"><text>{{sh.statusLabel}}</text></view>
+          </view>
+          <view
+            wx:if="{{sh.canMarkSent}}"
+            class="btn btn-tonal btn-sm"
+            hover-class="tap-active"
+            data-exp-id="{{item.id}}"
+            data-member-id="{{sh.memberId}}"
+            bindtap="onMarkExpenseSent"
+          >
+            <text>我已转账</text>
+          </view>
+          <view
+            wx:if="{{sh.canConfirmDone}}"
+            class="btn btn-primary btn-sm"
+            hover-class="tap-active"
+            data-exp-id="{{item.id}}"
+            data-member-id="{{sh.memberId}}"
+            bindtap="onConfirmExpenseDone"
+          >
+            <text>确认到账</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{item.canDelete}}" class="del-row">
+        <text class="del-link" data-exp-id="{{item.id}}" bindtap="onDeleteExpense">撤销这笔</text>
+      </view>
+    </view>
+
+    <!-- 5. Meal Orders List -->
+    <view class="row-between meal-sec-head">
+      <text class="sec-title">带饭记录</text>
+      <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onNewMeal">
+        <text>+ 发起带饭</text>
+      </view>
+    </view>
+
+    <view wx:if="{{mealOrders.length === 0}}" class="card">
+      <text class="muted">暂无带饭记录。</text>
+    </view>
+    <view
+      wx:for="{{mealOrders}}"
+      wx:key="id"
+      class="card"
+      hover-class="tap-active"
+      data-id="{{item.id}}"
+      bindtap="onOpenMeal"
+    >
+      <view class="row-between">
+        <view class="flex-1">
+          <view class="h3 ellipsis">{{item.title}}</view>
+          <view class="muted">{{item.metaText}}</view>
+        </view>
+        <view class="pill {{item.phase === 'open' ? 'pill-primary' : ''}}">
+          <text>{{item.phaseLabel}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

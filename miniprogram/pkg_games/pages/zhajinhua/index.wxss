@@ -1,0 +1,71 @@
+.pot-txt {
+  color: #FFD54F;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.rule-lbl {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 24rpx;
+}
+
+.seat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.seat-folded {
+  opacity: 0.45;
+}
+
+.seat-name {
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.seat-pill {
+  background-color: #005048;
+  color: #B7EFE5;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.seat-bet {
+  color: #FFD54F;
+  font-size: 24rpx;
+}
+
+.seat-cards {
+  justify-content: flex-start;
+}
+
+.seat-cmp {
+  display: flex;
+}
+
+.log-box {
+  background-color: rgba(0, 0, 0, 0.25);
+  border-radius: 22rpx;
+  padding: 20rpx 24rpx;
+}
+
+.log-normal {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 25rpx;
+}
+
+.log-win {
+  color: #FFD54F;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.btn-fold {
+  background-color: transparent;
+  border: 2rpx solid #FFB4AB;
+  color: #FFB4AB;
+}

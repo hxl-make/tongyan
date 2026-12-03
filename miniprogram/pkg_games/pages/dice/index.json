@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "摇骰子工具箱",
+  "usingComponents": {
+    "ivory-die": "/components/ivory-die/index",
+    "penalty-bar": "/components/penalty-bar/index",
+    "dinner-banner": "/components/dinner-banner/index"
+  }
+}
