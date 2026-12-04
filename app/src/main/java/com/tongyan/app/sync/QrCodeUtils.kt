@@ -1,6 +1,11 @@
 package com.tongyan.app.sync
 
 import android.graphics.Bitmap
+import android.content.ContentResolver
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -22,6 +27,8 @@ data class ParsedGameInvite(
 )
 
 object QrCodeUtils {
+    private const val MAX_IMAGE_SIZE = 1200
+    private val gameRoutes = setOf("games", "draw", "lady", "zhajinhua", "dice", "roulette", "bomb", "tipsy", "rhythm", "undercover", "mostlikely")
 
     fun buildInviteUrl(hostBaseUrl: String, gameRoute: String, dormName: String): String {
         val cleanBase = hostBaseUrl.trim().trimEnd('/')
@@ -48,7 +55,7 @@ object QrCodeUtils {
                 }.toMap()
             ParsedGameInvite(
                 baseUrl = base,
-                gameRoute = params["game"]?.ifEmpty { "games" } ?: "games",
+                gameRoute = params["game"]?.takeIf { it in gameRoutes } ?: "games",
                 dormLabel = params["dorm"] ?: "",
             )
         }.getOrNull()
@@ -76,11 +83,36 @@ object QrCodeUtils {
         }
     }
 
-    /** Decodes a QR code from any Android Bitmap (e.g. picked from gallery). */
+    fun decodeGalleryQr(resolver: ContentResolver, uri: Uri): String? {
+        val bitmap = if (Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                if (maxOf(w, h) > MAX_IMAGE_SIZE) {
+                    val ratio = MAX_IMAGE_SIZE.toDouble() / maxOf(w, h)
+                    decoder.setTargetSize((w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1))
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } else {
+            val opts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+                inSampleSize = 1
+            }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            opts.inJustDecodeBounds = false
+            while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > MAX_IMAGE_SIZE * 2) {
+                opts.inSampleSize *= 2
+            }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        }
+        return decodeQrFromBitmap(bitmap)
+    }
+
     fun decodeQrFromBitmap(bitmap: Bitmap): String? {
-        val scaled = if (bitmap.width > 1200 || bitmap.height > 1200) {
-            val ratio = 1200f / maxOf(bitmap.width, bitmap.height)
-            Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt(), (bitmap.height * ratio).toInt(), true)
+        val scaled = if (bitmap.width > MAX_IMAGE_SIZE || bitmap.height > MAX_IMAGE_SIZE) {
+            val ratio = MAX_IMAGE_SIZE.toFloat() / maxOf(bitmap.width, bitmap.height)
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true)
         } else bitmap
         val w = scaled.width
         val h = scaled.height
@@ -92,8 +124,8 @@ object QrCodeUtils {
     }
 
     /** Decodes a QR code from CameraX Y-plane grayscale buffer. */
-    fun decodeQrFromYuv(yPlane: ByteArray, width: Int, height: Int): String? {
-        val source = PlanarYUVLuminanceSource(yPlane, width, height, 0, 0, width, height, false)
+    fun decodeQrFromYuv(yPlane: ByteArray, width: Int, height: Int, rowStride: Int = width): String? {
+        val source = PlanarYUVLuminanceSource(yPlane, rowStride, height, 0, 0, width, height, false)
         val hints = mapOf(DecodeHintType.CHARACTER_SET to "UTF-8")
         return runCatching { QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text }.getOrNull()
     }

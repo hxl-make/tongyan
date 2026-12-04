@@ -4,12 +4,17 @@ import android.content.Context
 import com.tongyan.app.domain.DormLogic
 import com.tongyan.app.domain.MultiplayerEngine
 import com.tongyan.app.model.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class DormRepository(private val file: File) {
 
@@ -22,6 +27,11 @@ class DormRepository(private val file: File) {
 
     private var savedOwnDorm: DormState? = null
     private var activeGuestId: String? = null
+    private val tmp = File(file.parentFile, "${file.name}.tmp")
+    private val unreadableSnapshots = mutableListOf<File>()
+    private var promoteRecoveredTemp = false
+    private val failedSaves = Channel<Unit>(Channel.CONFLATED)
+    val saveFailures = failedSaves.receiveAsFlow()
 
     private val _inGuestMode = MutableStateFlow(false)
     val inGuestMode: StateFlow<Boolean> = _inGuestMode.asStateFlow()
@@ -29,15 +39,37 @@ class DormRepository(private val file: File) {
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<DormState> = _state.asStateFlow()
 
+    private fun readSnapshot(source: File): DormState? = if (!source.isFile) null else runCatching {
+        json.decodeFromString<DormState>(source.readText()).takeIf { it.members.isNotEmpty() }
+            ?.let(MultiplayerEngine::recoverOrphanedSeats)
+    }.getOrNull()
+
     private fun loadInitial(): DormState {
-        return runCatching {
-            if (file.isFile) {
-                val parsed = json.decodeFromString<DormState>(file.readText())
-                if (parsed.members.isNotEmpty()) parsed else defaultSeedState()
-            } else {
-                defaultSeedState()
+        readSnapshot(file)?.let { return it }
+        val recovered = readSnapshot(tmp)
+        if (file.isFile && file.length() > 0) unreadableSnapshots += file
+        if (recovered != null) promoteRecoveredTemp = true
+        else if (tmp.isFile && tmp.length() > 0) unreadableSnapshots += tmp
+        try {
+            finishRecovery()
+        } catch (_: IOException) {
+            failedSaves.trySend(Unit)
+        }
+        return recovered ?: defaultSeedState()
+    }
+
+    private fun finishRecovery() {
+        for (source in unreadableSnapshots) {
+            if (source.exists()) {
+                val backup = File(source.parentFile, "${source.name}.${newId()}.unreadable")
+                Files.move(source.toPath(), backup.toPath(), StandardCopyOption.ATOMIC_MOVE)
             }
-        }.getOrElse { defaultSeedState() }
+        }
+        unreadableSnapshots.clear()
+        if (promoteRecoveredTemp) {
+            replaceWithTemp()
+            promoteRecoveredTemp = false
+        }
     }
 
     private fun defaultSeedState(): DormState {
@@ -60,116 +92,130 @@ class DormRepository(private val file: File) {
         )
     }
 
-    private fun persist(next: DormState) {
-        val stamped = next.copy(updatedAt = System.currentTimeMillis())
-        _state.value = stamped
-        runCatching {
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(json.encodeToString(stamped))
-            if (!tmp.renameTo(file)) {
-                file.writeText(json.encodeToString(stamped))
-                tmp.delete()
-            }
+    private fun writeSnapshot(snapshot: DormState): Result<Unit> = try {
+        finishRecovery()
+        tmp.writeText(json.encodeToString(snapshot))
+        replaceWithTemp()
+        Result.success(Unit)
+    } catch (error: IOException) {
+        failedSaves.trySend(Unit)
+        Result.failure(error)
+    }
+
+    private fun replaceWithTemp() {
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    private fun nextRevision() = maxOf(System.currentTimeMillis(), _state.value.updatedAt + 1)
+
+    private fun persist(next: DormState, requireDisk: Boolean = false): DormState {
+        val stamped = next.copy(updatedAt = nextRevision())
+        if (activeGuestId == null) {
+            val saved = writeSnapshot(stamped)
+            if (requireDisk) saved.getOrThrow()
         }
+        _state.value = stamped
+        return stamped
     }
 
     fun exportJson(): String = json.encodeToString(_state.value)
 
+    @Synchronized
     fun importJson(raw: String): Result<Unit> = runCatching {
         val incoming = json.decodeFromString<DormState>(raw)
-        require(incoming.members.isNotEmpty()) { "对方寝室数据为空" }
-        applyRemoteState(incoming)
+        applyRemoteState(incoming.copy(updatedAt = nextRevision()))
     }
 
+    @Synchronized
     fun enterGuestSession(remoteHostState: DormState, guestId: String) {
+        require(remoteHostState.members.isNotEmpty()) { "对方寝室数据为空" }
         if (savedOwnDorm == null) savedOwnDorm = _state.value
         activeGuestId = guestId
         _inGuestMode.value = true
         val curDark = savedOwnDorm?.darkMode ?: _state.value.darkMode
-        _state.value = remoteHostState.copy(activeMemberId = guestId, darkMode = curDark, onboarded = true)
+        _state.value = MultiplayerEngine.recoverOrphanedSeats(remoteHostState).copy(activeMemberId = guestId, darkMode = curDark, onboarded = true)
     }
 
+    @Synchronized
     fun exitGuestSession() {
         val own = savedOwnDorm
         savedOwnDorm = null
         activeGuestId = null
         _inGuestMode.value = false
-        if (own != null) {
-            _state.value = own.copy(darkMode = _state.value.darkMode)
-        }
+        if (own != null) _state.value = own
     }
 
-    fun applyRemoteState(incoming: DormState) {
+    @Synchronized
+    fun applyRemoteState(incoming: DormState, previousHost: DormState? = null) {
+        require(incoming.members.isNotEmpty()) { "对方寝室数据为空" }
         val cur = _state.value
-        if (_inGuestMode.value && activeGuestId != null) {
-            // Never overwrite the guest's own dorm file on disk!
-            _state.value = incoming.copy(
-                activeMemberId = activeGuestId!!,
-                darkMode = cur.darkMode,
-                onboarded = true,
-            )
-            return
-        }
-        val activeId = incoming.allGamePlayers().find { it.id == cur.activeMemberId }?.id
-            ?: incoming.members.first().id
-        val merged = incoming.copy(
+        val host = MultiplayerEngine.recoverOrphanedSeats(incoming)
+        val snapshot = if (activeGuestId == null && previousHost != null) host.withLocalEdits(previousHost, cur) else host
+        val activeId = activeGuestId ?: snapshot.allGamePlayers().find { it.id == cur.activeMemberId }?.id
+            ?: snapshot.members.first().id
+        val merged = snapshot.copy(
             activeMemberId = activeId,
             darkMode = cur.darkMode,
             onboarded = true,
         )
+        if (activeGuestId == null) writeSnapshot(merged).getOrThrow()
         _state.value = merged
-        runCatching {
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(json.encodeToString(merged))
-            if (!tmp.renameTo(file)) {
-                file.writeText(json.encodeToString(merged))
-                tmp.delete()
-            }
-        }
     }
 
     @Synchronized
-    fun registerGameGuest(name: String, fromDorm: String = "外寝好友"): Result<GameGuest> {
+    fun registerGameGuest(name: String, fromDorm: String = "外寝好友", reconnectId: String? = null): Result<GameGuest> {
         val clean = name.trim().take(12)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("请输入你的游戏昵称"))
         val cur = _state.value
-        val existingMember = cur.members.find { it.name == clean }
-        if (existingMember != null) {
-            return Result.success(GameGuest(id = existingMember.id, name = existingMember.name, fromDorm = cur.dormName))
-        }
         val existingGuest = cur.gameGuests.find { it.name == clean }
-        if (existingGuest != null) return Result.success(existingGuest)
+        if (existingGuest != null && existingGuest.id == reconnectId) return Result.success(existingGuest)
+        if (cur.members.any { it.name == clean } || existingGuest != null) {
+            return Result.failure(IllegalArgumentException("这个昵称已被占用，请换一个游戏昵称"))
+        }
         if (cur.gameGuests.size >= MAX_GAME_GUESTS) {
             return Result.failure(IllegalStateException("本局跨寝访客已满（最多 $MAX_GAME_GUESTS 人），可由房主清理旧访客"))
         }
         val guest = GameGuest(name = clean, fromDorm = fromDorm.trim().take(16).ifEmpty { "外寝好友" })
-        update { st -> st.copy(gameGuests = st.gameGuests + guest) }
-        return Result.success(guest)
+        return runCatching {
+            persist(cur.copy(gameGuests = cur.gameGuests + guest), requireDisk = true)
+            guest
+        }
     }
 
-    fun clearGameGuests() = update { st ->
+    @Synchronized
+    fun clearGameGuests(): String? {
+        val st = _state.value
+        val guestIds = st.gameGuests.map { it.id }.toSet()
+        if (guestIds.isEmpty()) return null
+        if (st.mp.hasPlayingGuest(guestIds)) return "访客仍在对局中，请先回到游戏大厅再清理"
         val fallbackId = if (st.members.any { it.id == st.activeMemberId }) st.activeMemberId else st.members.firstOrNull()?.id.orEmpty()
-        st.copy(gameGuests = emptyList(), activeMemberId = fallbackId)
+        persist(st.copy(gameGuests = emptyList(), activeMemberId = fallbackId, mp = st.mp.withoutGuests(guestIds)))
+        return null
     }
 
     @Synchronized
     fun applyGameAction(action: GameAction): Result<Pair<DormState, String>> {
-        val res = MultiplayerEngine.apply(_state.value, action)
-        res.onSuccess { (next, _) -> persist(next) }
-        return res
-    }
-
-    fun update(transform: (DormState) -> DormState) {
-        persist(transform(_state.value))
-    }
-
-    fun toggleDarkMode() = update { st ->
-        val next = when (st.darkMode) {
-            null -> true
-            true -> false
-            false -> true
+        return MultiplayerEngine.apply(_state.value, action).mapCatching { (next, msg) ->
+            persist(next, requireDisk = true) to msg
         }
-        st.copy(darkMode = next)
+    }
+
+    @Synchronized
+    fun update(transform: (DormState) -> DormState) {
+        val cur = _state.value
+        val next = transform(cur)
+        if (next != cur) persist(next)
+    }
+
+    @Synchronized
+    fun toggleDarkMode(currentlyDark: Boolean) {
+        val dark = !(_state.value.darkMode ?: currentlyDark)
+        savedOwnDorm?.let { own ->
+            val nextOwn = own.copy(darkMode = dark)
+            savedOwnDorm = nextOwn
+            writeSnapshot(nextOwn)
+        }
+        update { it.copy(darkMode = dark) }
     }
 
     fun setupDorm(dormName: String, myName: String) = update { st ->
@@ -187,12 +233,13 @@ class DormRepository(private val file: File) {
         if (name.isBlank()) st else st.copy(dormName = name.trim().take(24))
     }
 
+    @Synchronized
     fun addMember(name: String): String? {
         val clean = name.trim().take(12)
         if (clean.isEmpty()) return "请输入室友昵称"
         val cur = _state.value
         if (cur.members.size >= MAX_DORM_MEMBERS) return "寝室最多支持 $MAX_DORM_MEMBERS 位成员"
-        if (cur.members.any { it.name == clean }) return "这个昵称已经存在"
+        if (cur.members.any { it.name == clean } || cur.gameGuests.any { it.name == clean }) return "这个昵称已经存在"
         val added = Roommate(name = clean, merit = 20)
         update { st ->
             st.copy(
@@ -204,7 +251,7 @@ class DormRepository(private val file: File) {
     }
 
     fun switchActiveMember(memberId: String) = update { st ->
-        if (st.allGamePlayers().any { it.id == memberId }) st.copy(activeMemberId = memberId) else st
+        if (activeGuestId == null && st.allGamePlayers().any { it.id == memberId }) st.copy(activeMemberId = memberId) else st
     }
 
     fun setMyStatus(statusId: String, note: String = "") = update { st ->
@@ -252,7 +299,7 @@ class DormRepository(private val file: File) {
     fun billMealOrder(orderId: String, itemGoods: Map<String, Long>, discountCents: Long, deliveryCents: Long) = update { st ->
         var ownerBonusId: String? = null
         val updatedOrders = st.mealOrders.map { o ->
-            if (o.id != orderId) o
+            if (o.id != orderId || o.phase != "buying") o
             else {
                 val goodsList = o.items.map { itemGoods[it.memberId] ?: 0L }
                 val sumGoods = goodsList.sum()
@@ -292,7 +339,9 @@ class DormRepository(private val file: File) {
         st.copy(
             mealOrders = st.mealOrders.map { o ->
                 if (o.id != orderId) o
-                else o.copy(items = o.items.map { if (it.memberId == memberId) it.copy(payment = nextStatus) else it })
+                else o.copy(items = o.items.map {
+                    if (it.memberId == memberId && canAdvancePayment(it.payment, nextStatus)) it.copy(payment = nextStatus) else it
+                })
             },
         )
     }
@@ -329,10 +378,15 @@ class DormRepository(private val file: File) {
         st.copy(
             expenses = st.expenses.map { e ->
                 if (e.id != expenseId) e
-                else e.copy(shares = e.shares.map { if (it.memberId == memberId) it.copy(status = nextStatus) else it })
+                else e.copy(shares = e.shares.map {
+                    if (it.memberId == memberId && canAdvancePayment(it.status, nextStatus)) it.copy(status = nextStatus) else it
+                })
             },
         )
     }
+
+    private fun canAdvancePayment(previous: String, next: String) =
+        (previous == "due" && next == "sent") || (previous == "sent" && next == "done")
 
     fun deleteExpense(expenseId: String) = update { st ->
         st.copy(expenses = st.expenses.filterNot { it.id == expenseId })
@@ -344,6 +398,7 @@ class DormRepository(private val file: File) {
         st.copy(healthAreas = st.healthAreas.map { if (it.id == areaId) it.copy(penalty = (it.penalty + 35).coerceAtMost(100)) else it })
     }
 
+    @Synchronized
     fun cleanHealthArea(areaId: String): Int {
         val st = _state.value
         val me = st.members.find { it.id == st.activeMemberId } ?: return 0
@@ -362,6 +417,7 @@ class DormRepository(private val file: File) {
         return earned
     }
 
+    @Synchronized
     fun completeChore(): Int {
         val st = _state.value
         val me = st.members.find { it.id == st.activeMemberId } ?: return 0
@@ -395,8 +451,14 @@ class DormRepository(private val file: File) {
         st.copy(chores = st.chores.copy(rotation = rot))
     }
 
-    fun saveQuietRule(start: String, end: String) = update { st ->
-        st.copy(quietRule = QuietRule(start = start, end = end, confirmedIds = listOf(st.activeMemberId)))
+    @Synchronized
+    fun saveQuietRule(start: String, end: String): String? {
+        val time = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+        if (!time.matches(start) || !time.matches(end) || start == end) return "请填写两个不同的有效时间（HH:mm）"
+        val st = _state.value
+        if (st.quietRule.start == start && st.quietRule.end == end) return "安静时段未变更"
+        persist(st.copy(quietRule = QuietRule(start = start, end = end, confirmedIds = listOf(st.activeMemberId))))
+        return null
     }
 
     fun confirmQuietRule() = update { st ->
@@ -478,6 +540,7 @@ class DormRepository(private val file: File) {
 
     // ===== Merit, Shields & 「天选打工人」 Fair Draw =====
 
+    @Synchronized
     fun buyShield(): String? {
         val st = _state.value
         val me = st.members.find { it.id == st.activeMemberId } ?: return "未找到当前成员"
@@ -520,9 +583,11 @@ class DormRepository(private val file: File) {
         return Result.success(round)
     }
 
+    @Synchronized
     fun useShieldOnDraw(roundId: String, winnerId: String): String? {
         val st = _state.value
         val round = st.drawRounds.find { it.id == roundId } ?: return "找不到抽签记录"
+        if (winnerId !in round.winnerIds || round.taskStatuses[winnerId] == "done") return "当前任务不能使用金牌重抽"
         val member = st.members.find { it.id == winnerId } ?: return "找不到成员"
         if (member.shields < 1) return "${member.name} 当前没有免死金牌"
         val remaining = round.entrantIds.filterNot { it in round.winnerIds }
@@ -556,7 +621,8 @@ class DormRepository(private val file: File) {
         update { cur ->
             val round = cur.drawRounds.find { it.id == roundId } ?: return@update cur
             val prev = round.taskStatuses[winnerId] ?: "offered"
-            if (nextStatus == "done" && prev != "done") earned = round.rewardMerit
+            if (winnerId !in round.winnerIds || prev == "done" || nextStatus !in listOf("accepted", "done")) return@update cur
+            if (nextStatus == "done") earned = round.rewardMerit
             cur.copy(
                 drawRounds = cur.drawRounds.map { r ->
                     if (r.id != roundId) r
@@ -566,12 +632,6 @@ class DormRepository(private val file: File) {
             )
         }
         return earned
-    }
-
-    fun saveLadyRule(rank: String, title: String, desc: String) = update { st ->
-        val next = st.ladyRules.toMutableMap()
-        next[rank] = LadyRuleItem(rank, title.trim().take(16), desc.trim().take(80))
-        st.copy(ladyRules = next)
     }
 
     fun recordGame(gameName: String, summary: String) = update { st ->

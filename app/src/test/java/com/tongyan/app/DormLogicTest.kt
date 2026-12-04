@@ -67,6 +67,43 @@ class DormLogicTest {
         assertEquals(3000L, transfers[0].cents)
     }
 
+    private fun settleBalances(balances: List<Long>): List<TransferSuggestion> {
+        val members = balances.indices.map { Roommate(id = it.toString(), name = "室友$it") }
+        val expenses = (1 until members.size).map { i ->
+            val amount = kotlin.math.abs(balances[i])
+            val payer = if (balances[i] > 0) i else 0
+            val debtor = if (balances[i] > 0) 0 else i
+            SharedExpense(title = "AA", payerId = members[payer].id, payerName = members[payer].name,
+                totalCents = amount, shares = listOf(ExpenseShare(members[debtor].id, members[debtor].name, amount, "due")))
+        }
+        val transfers = DormLogic.simplifyDebts(members, emptyList(), expenses)
+        val actual = LongArray(members.size)
+        transfers.forEach {
+            assertTrue(it.cents > 0)
+            actual[it.fromId.toInt()] -= it.cents
+            actual[it.toId.toInt()] += it.cents
+        }
+        assertEquals(balances, actual.toList())
+        return transfers
+    }
+
+    @Test
+    fun settlementsFindTheFewestTransfersAndKeepAnAlreadyOptimalOrder() {
+        assertEquals(3, settleBalances(listOf(700L, 600L, -600L, -400L, -300L)).size)
+        // No independent zero-sum group: the original three transfers are already optimal.
+        val best = settleBalances(listOf(800L, 500L, -700L, -600L))
+        assertEquals(listOf("2" to "0", "3" to "0", "3" to "1"), best.map { it.fromId to it.toId })
+    }
+
+    @Test(timeout = 10000)
+    fun settlementsStayBoundedForFullAndOversizedDorms() {
+        val group = listOf(700L, 600L, -600L, -400L, -300L)
+        val full = List(4) { group }.flatten()
+        assertEquals(MAX_DORM_MEMBERS, full.size)
+        assertEquals(12, settleBalances(full).size)
+        settleBalances(full + group) // Historical imports above the member cap still settle every cent.
+    }
+
     @Test
     fun acConsensusHandlesOverlapAndDisjoint() {
         val overlap = DormLogic.computeAcConsensus(

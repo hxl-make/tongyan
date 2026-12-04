@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tongyan.app.data.DormRepository
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tongyan.app.domain.PokerEngine
 import com.tongyan.app.model.DormState
 import com.tongyan.app.model.GameAction
@@ -389,7 +389,6 @@ internal fun DinnerSplitBanner(onGoLedger: () -> Unit) {
 @Composable
 fun LadyCardScreen(
     state: DormState,
-    repo: DormRepository,
     syncManager: LanSyncManager,
     onToast: (String) -> Unit,
     onGoLedger: () -> Unit,
@@ -407,13 +406,15 @@ fun LadyCardScreen(
     val penalty = PenaltyMode.entries.find { it.name == room.penalty } ?: PenaltyMode.TIPSY
     var editingRank by remember { mutableStateOf<String?>(null) }
 
-    fun send(type: String, p1: String = "", p2: String = "", n1: Int = 0, b1: Boolean = false) {
+    fun send(type: String, p1: String = "", p2: String = "", n1: Int = 0, b1: Boolean = false, onSaved: () -> Unit = {}) =
         scope.launch {
             syncManager.dispatchAction(GameAction(type, meId, p1, p2, n1, b1))
-                .onSuccess { msg -> if (msg.isNotEmpty()) onToast(msg) }
+                .onSuccess { msg ->
+                    onSaved()
+                    if (msg.isNotEmpty()) onToast(msg)
+                }
                 .onFailure { err -> onToast(err.message ?: "操作失败") }
         }
-    }
 
     val currentTurnId = room.currentTurnId()
     val currentTurnName = currentTurnId?.let { state.playerNameOf(it) } ?: "玩家"
@@ -608,6 +609,7 @@ fun LadyCardScreen(
         val cur = state.ladyRules[r]
         var rTitle by remember(r) { mutableStateOf(cur?.title ?: "") }
         var rDesc by remember(r) { mutableStateOf(cur?.desc ?: "") }
+        var saving by remember(r) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editingRank = null },
             containerColor = c.surface,
@@ -621,12 +623,14 @@ fun LadyCardScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    if (rTitle.isNotBlank()) {
-                        repo.saveLadyRule(r, rTitle, rDesc)
-                        onToast("已保存 [$r] 牌规")
-                    }
-                    editingRank = null
+                Button(enabled = !saving && rTitle.isNotBlank(), onClick = {
+                    if (saving) return@Button
+                    saving = true
+                    val title = rTitle
+                    val desc = rDesc
+                    send("lady_rule", title, desc, PokerEngine.RANKS.indexOf(r)) {
+                        if (editingRank == r && rTitle == title && rDesc == desc) editingRank = null
+                    }.invokeOnCompletion { saving = false }
                 }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editingRank = null }) { Text("取消") } },
@@ -905,7 +909,7 @@ fun DiceToolboxScreen(
 
     var subMode by remember { mutableIntStateOf(0) }
     val tabs = listOf("大话骰", "789", "比大小", "自定义骰")
-    var peeking by remember { mutableStateOf(false) }
+    var peeking by remember(subMode, meId) { mutableStateOf(false) }
     var bidInput by remember { mutableStateOf("") }
     var editingFaces by remember { mutableStateOf(false) }
 
@@ -921,8 +925,8 @@ fun DiceToolboxScreen(
     val myRollTick = room.liarRollTicks[meId] ?: 0
 
     // Accelerometer shake-to-roll YOUR OWN dice cup
-    DisposableEffect(subMode, meId) {
-        if (subMode != 0) return@DisposableEffect onDispose {}
+    LifecycleResumeEffect(subMode, meId) {
+        if (subMode != 0) return@LifecycleResumeEffect onPauseOrDispose {}
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         var lastShake = 0L
@@ -940,7 +944,7 @@ fun DiceToolboxScreen(
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
         if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
-        onDispose { sm?.unregisterListener(listener) }
+        onPauseOrDispose { sm?.unregisterListener(listener) }
     }
 
     LazyColumn(
@@ -978,8 +982,15 @@ fun DiceToolboxScreen(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(Color.Black.copy(alpha = 0.24f))
                                 .border(1.dp, Color(0xFFE5B84B).copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-                                .pointerInput(Unit) {
-                                    detectTapGestures(onPress = { peeking = true; tryAwaitRelease(); peeking = false })
+                                .pointerInput(meId) {
+                                    detectTapGestures(onPress = {
+                                        peeking = true
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            peeking = false
+                                        }
+                                    })
                                 },
                             contentAlignment = Alignment.Center,
                         ) {

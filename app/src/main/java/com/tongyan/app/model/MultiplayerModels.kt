@@ -101,7 +101,16 @@ data class DiceRoomState(
     val customFaces: List<String> = listOf("喝半杯", "指定下家", "说句真心话", "安全逃过", "干一杯", "夸夸全场"),
     val customResultIdx: Int = 0,
     val customLastBy: String = "",
-)
+) {
+    fun without789Players(ids: Set<String>): DiceRoomState {
+        val players = dice789PlayerIds
+        val remaining = players - ids
+        val turn = dice789TurnIndex % players.size.coerceAtLeast(1)
+        // Keep the current seat, or its next clockwise neighbour if that seat left.
+        val nextTurn = players.take(turn).count { it !in ids } % remaining.size.coerceAtLeast(1)
+        return copy(dice789PlayerIds = remaining, dice789ReadyIds = dice789ReadyIds - ids, dice789TurnIndex = nextTurn)
+    }
+}
 
 @Serializable
 data class RouletteRoomState(
@@ -170,7 +179,34 @@ data class MultiplayerRooms(
     val bomb: BombRoomState = BombRoomState(),
     val mostLikely: MostLikelyRoomState = MostLikelyRoomState(),
     val tipsy: TipsyRoomState = TipsyRoomState(),
-)
+) {
+    fun hasPlayingGuest(ids: Set<String>): Boolean =
+        (lady.phase == "playing" && lady.playerIds.any { it in ids }) ||
+            (zjh.phase == "playing" && zjh.joinedIds.any { it in ids }) ||
+            (undercover.phase == "playing" && undercover.joinedIds.any { it in ids }) ||
+            (roulette.phase == "playing" && roulette.playerIds.any { it in ids }) ||
+            (roulette.minePhase == "playing" && roulette.minePlayerIds.any { it in ids }) ||
+            (bomb.phase == "playing" && bomb.playerIds.any { it in ids })
+
+    fun withoutGuests(ids: Set<String>) = copy(
+        lady = lady.copy(playerIds = lady.playerIds - ids, readyIds = lady.readyIds - ids),
+        zjh = zjh.copy(joinedIds = zjh.joinedIds - ids, readyIds = zjh.readyIds - ids),
+        undercover = undercover.copy(joinedIds = undercover.joinedIds - ids, readyIds = undercover.readyIds - ids),
+        roulette = roulette.copy(
+            playerIds = roulette.playerIds - ids, readyIds = roulette.readyIds - ids,
+            minePlayerIds = roulette.minePlayerIds - ids, mineReadyIds = roulette.mineReadyIds - ids,
+        ),
+        bomb = bomb.copy(playerIds = bomb.playerIds - ids, readyIds = bomb.readyIds - ids),
+        dice = dice.without789Players(ids).copy(
+            liarHands = dice.liarHands - ids, liarRollTicks = dice.liarRollTicks - ids, hlRolls = dice.hlRolls - ids,
+        ),
+        mostLikely = mostLikely.copy(
+            joinedIds = mostLikely.joinedIds - ids,
+            votesByMember = if (mostLikely.revealed) mostLikely.votesByMember else
+                mostLikely.votesByMember.filter { (voter, target) -> voter !in ids && target !in ids },
+        ),
+    )
+}
 
 @Serializable
 data class GameAction(
@@ -193,6 +229,7 @@ data class ActionResponse(
 data class GuestJoinRequest(
     val name: String,
     val fromDorm: String = "外寝好友",
+    val reconnectId: String? = null,
 )
 
 @Serializable

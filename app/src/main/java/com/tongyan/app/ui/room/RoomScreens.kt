@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tongyan.app.data.DormRepository
 import com.tongyan.app.domain.DormLogic
 import com.tongyan.app.model.DormState
@@ -36,6 +37,7 @@ fun RoomScreen(
     onNavigate: (String) -> Unit,
 ) {
     val c = Ty.colors
+    val inGuestMode by repo.inGuestMode.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
 
@@ -70,7 +72,7 @@ fun RoomScreen(
                         val st = STATUS_PRESETS.find { it.id == m.statusId }
                         val active = m.id == state.activeMemberId
                         Column(
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clickable(enabled = !inGuestMode) {
                                 repo.switchActiveMember(m.id)
                                 onToast("当前身份切换为：${m.name}")
                             },
@@ -329,7 +331,7 @@ fun QuietScreen(state: DormState, repo: DormRepository, onToast: (String) -> Uni
                 }
                 Spacer(Modifier.height(10.dp))
                 FilledTonalButton(
-                    onClick = { repo.saveQuietRule(start.trim(), end.trim()); onToast("新安静时段已提交") },
+                    onClick = { onToast(repo.saveQuietRule(start.trim(), end.trim()) ?: "新安静时段已提交") },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("更新时段") }
             }
@@ -482,9 +484,9 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    DisposableEffect(Unit) {
+    LifecycleStartEffect(syncManager) {
         syncManager.startDiscovery()
-        onDispose { syncManager.stopDiscovery() }
+        onStopOrDispose { syncManager.stopDiscovery() }
     }
 
     LazyColumn(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -392,6 +393,32 @@ fun NumberBombScreen(
 // =========================================================================
 
 @Composable
+private fun questionSubmitAction(
+    draft: MutableState<String>,
+    onToast: (String) -> Unit,
+    submit: suspend (String) -> Result<String>,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
+    return {
+        val question = draft.value
+        if (question.isNotBlank() && !submitting) {
+            submitting = true
+            scope.launch {
+                try {
+                    submit(question).onSuccess { message ->
+                        if (draft.value == question) draft.value = ""
+                        if (message.isNotEmpty()) onToast(message)
+                    }.onFailure { onToast(it.message ?: "操作失败") }
+                } finally {
+                    submitting = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun TipsyCardsScreen(
     state: DormState,
     syncManager: LanSyncManager,
@@ -422,7 +449,10 @@ fun TipsyCardsScreen(
         2 -> listOf(Color(0xFF0F766E), Color(0xFF0866FF))
         else -> listOf(Color(0xFF312E81), Color(0xFF6D28D9))
     }
-    var anonInput by remember { mutableStateOf("") }
+    val anonInput = rememberSaveable(meId) { mutableStateOf("") }
+    val submitQuestion = questionSubmitAction(anonInput, onToast) { question ->
+        syncManager.dispatchAction(GameAction("tipsy_add_anon", meId, p1 = question))
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(c.ground),
@@ -446,20 +476,15 @@ fun TipsyCardsScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
-                            value = anonInput,
-                            onValueChange = { anonInput = it.take(80) },
+                            value = anonInput.value,
+                            onValueChange = { anonInput.value = it.take(80) },
                             label = { Text("输入匿名真心话问题") },
                             placeholder = { Text("例：大学最尴尬的一次社死经历？") },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         Button(
-                            onClick = {
-                                if (anonInput.isNotBlank()) {
-                                    send("tipsy_add_anon", p1 = anonInput)
-                                    anonInput = ""
-                                }
-                            },
+                            onClick = submitQuestion,
                             shape = RoundedCornerShape(10.dp),
                         ) { Text("匿名投入") }
                     }
@@ -617,9 +642,9 @@ fun UndercoverScreen(
     var customSpy by remember(room.customSpyWord) { mutableStateOf(room.customSpyWord) }
     var showMyWord by remember(room.phase, meId) { mutableStateOf(false) }
 
-    fun send(type: String, p1: String = "", p2: String = "") {
+    fun send(type: String, p1: String = "", p2: String = "", b1: Boolean = false) {
         scope.launch {
-            syncManager.dispatchAction(GameAction(type, meId, p1 = p1, p2 = p2))
+            syncManager.dispatchAction(GameAction(type, meId, p1 = p1, p2 = p2, b1 = b1))
                 .onSuccess { msg -> if (msg.isNotEmpty()) onToast(msg) }
                 .onFailure { err -> onToast(err.message ?: "操作失败") }
         }
@@ -645,10 +670,7 @@ fun UndercoverScreen(
                     onJoin = { send("uc_join") },
                     onToggleReady = { send("uc_ready") },
                     onLeave = { send("uc_leave") },
-                    onStart = {
-                        if (customCiv.isNotBlank() && customSpy.isNotBlank()) send("uc_words", customCiv, customSpy)
-                        send("uc_start")
-                    },
+                    onStart = { send("uc_start", customCiv, customSpy, b1 = true) },
                     extraSettings = {
                         Text("可选：自定义本局词语（留空则自动抽取校园词库）", fontSize = 12.sp, color = c.textMuted)
                         Spacer(Modifier.height(6.dp))
@@ -802,7 +824,10 @@ fun MostLikelyScreen(
     val meName = state.playerNameOf(meId)
     val room = state.mp.mostLikely
     val myChoice = room.votesByMember[meId]
-    var anonPromptDraft by remember { mutableStateOf("") }
+    val anonPromptDraft = rememberSaveable(meId) { mutableStateOf("") }
+    val submitQuestion = questionSubmitAction(anonPromptDraft, onToast) { question ->
+        syncManager.dispatchAction(GameAction("ml_add_prompt", meId, p1 = question))
+    }
 
     fun send(type: String, p1: String = "") {
         scope.launch {
@@ -846,20 +871,15 @@ fun MostLikelyScreen(
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        value = anonPromptDraft,
-                        onValueChange = { anonPromptDraft = it.take(48) },
+                        value = anonPromptDraft.value,
+                        onValueChange = { anonPromptDraft.value = it.take(48) },
                         label = { Text("输入题目（不显示出题人）") },
                         placeholder = { Text("例：今年脱单成功？") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        onClick = {
-                            if (anonPromptDraft.isNotBlank()) {
-                                send("ml_add_prompt", p1 = anonPromptDraft)
-                                anonPromptDraft = ""
-                            }
-                        },
+                        onClick = submitQuestion,
                         shape = RoundedCornerShape(10.dp),
                     ) { Text("匿名出题") }
                 }

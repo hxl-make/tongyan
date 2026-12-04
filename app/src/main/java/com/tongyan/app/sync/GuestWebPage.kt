@@ -58,7 +58,7 @@ object GuestWebPage {
 var qs = new URLSearchParams(location.search);
 var game = qs.get('game') || 'lady';
 var guest = JSON.parse(localStorage.getItem('ty_guest') || 'null');
-var state = null, showWord = false, peekDice = false;
+var state = null, showWord = false, peekDice = false, polling = false;
 
 function esc(s){ return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function toast(msg){
@@ -91,11 +91,23 @@ async function act(type,p1,p2,n1,b1){
   render();
 }
 async function poll(){
+  if(document.hidden || polling) return;
+  polling=true;
   try{
+    var previous=state;
     var rev=state?state.updatedAt:0;
     var r=await fetch('/state?rev='+rev);
-    if(r.status===200){ state=await r.json(); render(); }
-  }catch(e){}
+    if(r.status===200){
+      var incoming=await r.json();
+      if(state!==previous) return;
+      state=incoming;
+      if(guest && !(state.gameGuests||[]).some(function(g){return g.id===guest.id;})){
+        guest=null;
+        localStorage.removeItem('ty_guest');
+      }
+      render();
+    }
+  }catch(e){}finally{polling=false;}
 }
 function lobbyHtml(title,minP,joined,ready,tJoin,tRdy,tLeave,tStart){
   var isJ=joined.indexOf(guest.id)>=0, isR=ready.indexOf(guest.id)>=0;
@@ -120,6 +132,7 @@ function render(){
   if(state) document.getElementById('dormTag').textContent=state.dormName+' 联机房';
   document.getElementById('meTag').textContent=guest?('🎭 '+guest.name):'访客未入座';
   if(!guest){
+    if(document.getElementById('gName')) return;
     app.innerHTML='<div class="card"><h2>📷 扫码跨寝加入游戏</h2><p class="muted">无需安装 App、也不会改动对方寝室名单。输入你的昵称直接加入当前联机房间！</p>'
       + '<input id="gName" placeholder="你的昵称（如：隔壁阿杰）" maxlength="12"/>'
       + '<input id="gDorm" placeholder="来自哪里（选填，如：3栋201）" maxlength="16"/>'
@@ -213,7 +226,8 @@ function render(){
   }
   app.innerHTML=nav+body;
 }
-poll(); setInterval(poll, 800);
+render(); poll(); setInterval(poll, 800);
+document.addEventListener('visibilitychange',poll);
 </script>
 </body>
 </html>

@@ -26,6 +26,8 @@ import com.tongyan.app.ui.components.SectionLabel
 import com.tongyan.app.ui.components.TyCard
 import com.tongyan.app.ui.components.TyPill
 import com.tongyan.app.ui.theme.Ty
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LedgerScreen(
@@ -38,8 +40,12 @@ fun LedgerScreen(
     val c = Ty.colors
     val meId = state.activeMemberId
     val (incoming, outgoing) = DormLogic.myLedgerTotals(meId, state.mealOrders, state.expenses)
-    val transfers = remember(state.members, state.mealOrders, state.expenses) {
-        DormLogic.simplifyDebts(state.members, state.mealOrders, state.expenses)
+    val transfers by key(state.members.map { it.id to it.name }, state.mealOrders, state.expenses) {
+        produceState<List<TransferSuggestion>>(emptyList()) {
+            value = withContext(Dispatchers.Default) {
+                DormLogic.simplifyDebts(state.members, state.mealOrders, state.expenses)
+            }
+        }
     }
 
     var expandAa by remember { mutableStateOf(false) }
@@ -196,6 +202,7 @@ fun LedgerScreen(
                                     when {
                                         title.isBlank() -> onToast("请填写支出名称")
                                         cents == null || cents <= 0L -> onToast("请输入大于 0 的有效金额")
+                                        state.members.none { it.id == payerId } -> onToast("请选择垫付的室友")
                                         selectedParticipants.isEmpty() -> onToast("至少勾选一位分摊室友")
                                         else -> {
                                             repo.addExpense(title, category, cents, payerId, selectedParticipants.toList(), note)
@@ -398,9 +405,10 @@ fun MealDetailScreen(
         return
     }
     val meId = state.activeMemberId
-    var selectedMemberId by remember(meId) { mutableStateOf(meId) }
-    var dish by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var selectedMemberId by remember(orderId, meId) { mutableStateOf(meId) }
+    val selectedDish = order.items.find { it.memberId == selectedMemberId }
+    var dish by remember(orderId, selectedMemberId) { mutableStateOf(selectedDish?.dish.orEmpty()) }
+    var note by remember(orderId, selectedMemberId) { mutableStateOf(selectedDish?.note.orEmpty()) }
 
     // Billing inputs when phase == "buying"
     val goodsInputs = remember(order.id, order.items.size) {
@@ -449,12 +457,7 @@ fun MealDetailScreen(
                         items(state.members) { m ->
                             FilterChip(
                                 selected = selectedMemberId == m.id,
-                                onClick = {
-                                    selectedMemberId = m.id
-                                    val ex = order.items.find { it.memberId == m.id }
-                                    dish = ex?.dish ?: ""
-                                    note = ex?.note ?: ""
-                                },
+                                onClick = { selectedMemberId = m.id },
                                 label = { Text(m.name) },
                             )
                         }
@@ -468,9 +471,8 @@ fun MealDetailScreen(
                         Button(
                             onClick = {
                                 if (dish.isBlank()) { onToast("请填写菜品"); return@Button }
+                                if (state.members.none { it.id == selectedMemberId }) { onToast("请选择点单的室友"); return@Button }
                                 repo.upsertMealDish(order.id, selectedMemberId, dish, note)
-                                dish = ""
-                                note = ""
                                 onToast("点单已保存")
                             },
                             modifier = Modifier.weight(1f),
@@ -527,14 +529,16 @@ fun MealDetailScreen(
                         onClick = {
                             val parsed = mutableMapOf<String, Long>()
                             for (item in order.items) {
-                                val v = DormLogic.parseYuanToCents(goodsInputs[item.memberId] ?: "0")
+                                val input = goodsInputs[item.memberId].orEmpty()
+                                if (input.isBlank()) { onToast("请填写 ${item.memberName} 的商品价，缺货填 0"); return@Button }
+                                val v = DormLogic.parseYuanToCents(input)
                                 if (v == null) { onToast("${item.memberName} 金额格式有误"); return@Button }
                                 parsed[item.memberId] = v
                             }
                             val disc = DormLogic.parseYuanToCents(discountInput) ?: return@Button onToast("优惠金额格式有误")
                             val deliv = DormLogic.parseYuanToCents(deliveryInput) ?: return@Button onToast("配送费格式有误")
                             repo.billMealOrder(order.id, parsed, disc, deliv)
-                            onToast("分账完成！代买人 +5 功德分")
+                            onToast(if (parsed.values.any { it > 0L }) "分账完成！代买人 +5 功德分" else "分账完成，全单缺货")
                         },
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = RoundedCornerShape(99.dp),

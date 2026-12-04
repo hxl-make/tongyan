@@ -100,6 +100,30 @@ object MultiplayerEngine {
         return null
     }
 
+    /** Older saves could clear the guest registry without releasing those players' seats. */
+    fun recoverOrphanedSeats(state: DormState): DormState {
+        val rooms = state.mp
+        val players = state.allGamePlayers().map { it.id }.toSet()
+        val orphanIds = (rooms.lady.playerIds + rooms.zjh.joinedIds + rooms.undercover.joinedIds +
+            rooms.roulette.playerIds + rooms.roulette.minePlayerIds + rooms.bomb.playerIds +
+            rooms.dice.dice789PlayerIds).toSet() - players
+        if (orphanIds.isEmpty()) return state
+        val member = state.members.firstOrNull() ?: return state
+        var restored = state
+        fun resetIfMissing(game: String, phase: String, required: List<String>) {
+            if (phase == "playing" && required.any { it in orphanIds }) {
+                restored = apply(restored, GameAction("${game}_reset", member.id)).getOrThrow().first
+            }
+        }
+        resetIfMissing("lady", rooms.lady.phase, rooms.lady.playerIds)
+        resetIfMissing("zjh", rooms.zjh.phase, rooms.zjh.players.filterNot { it.folded }.map { it.memberId })
+        resetIfMissing("uc", rooms.undercover.phase, rooms.undercover.joinedIds - rooms.undercover.eliminatedIds.toSet())
+        resetIfMissing("rl", rooms.roulette.phase, rooms.roulette.playerIds)
+        resetIfMissing("mine", rooms.roulette.minePhase, rooms.roulette.minePlayerIds)
+        resetIfMissing("bomb", rooms.bomb.phase, rooms.bomb.playerIds)
+        return restored.copy(mp = restored.mp.withoutGuests(orphanIds))
+    }
+
     fun apply(state: DormState, action: GameAction, rng: Random = Random.Default): Result<Pair<DormState, String>> {
         val actor = state.allGamePlayers().find { it.id == action.actorId }
             ?: return Result.failure(IllegalArgumentException("未找到当前玩家身份，请先选择昵称或扫码加入"))
@@ -107,6 +131,14 @@ object MultiplayerEngine {
 
         return when (action.type) {
             // ==================== 1. 小姐牌 (>=2 & All Ready) ====================
+            "lady_rule" -> {
+                if (actor.isGuest) return Result.failure(IllegalStateException("只有本寝室成员可以修改牌规"))
+                val rank = PokerEngine.RANKS.getOrNull(action.n1) ?: return Result.failure(IllegalArgumentException("请选择有效点数"))
+                val title = action.p1.trim().take(16)
+                if (title.isEmpty()) return Result.failure(IllegalArgumentException("请填写规则标题"))
+                val rule = LadyRuleItem(rank, title, action.p2.trim().take(80))
+                Result.success(state.copy(ladyRules = state.ladyRules + (rank to rule)) to "已保存 $rank 的牌规")
+            }
             "lady_penalty" -> Result.success(state.copy(mp = mp.copy(lady = mp.lady.copy(penalty = penaltyOf(action.p1).name))) to "已切换惩罚模式")
             "lady_join" -> {
                 val room = mp.lady
@@ -132,6 +164,7 @@ object MultiplayerEngine {
             }
             "lady_start" -> {
                 val room = mp.lady
+                if (room.phase == "playing") return Result.failure(IllegalStateException("牌局已经开始"))
                 val valid = room.playerIds.filter { hasPlayer(state, it) }
                 validateAllReady(state, "小姐牌", valid, room.readyIds, 2)?.let { return Result.failure(IllegalStateException(it)) }
                 val shuffled = PokerEngine.shuffledDeck(rng).map { CardDto.from(it) }
@@ -230,6 +263,7 @@ object MultiplayerEngine {
             }
             "zjh_start" -> {
                 val room = mp.zjh
+                if (room.phase == "playing") return Result.failure(IllegalStateException("牌局已经开始"))
                 val valid = room.joinedIds.filter { hasPlayer(state, it) }
                 if (valid.size > 17) return Result.failure(IllegalStateException("一副牌 52 张，炸金花单局最多 17 人同时上桌！"))
                 validateAllReady(state, "趣味炸金花", valid, room.readyIds, 2)?.let { return Result.failure(IllegalStateException(it)) }
@@ -373,14 +407,19 @@ object MultiplayerEngine {
             "uc_words" -> Result.success(state.copy(mp = mp.copy(undercover = mp.undercover.copy(customCivWord = action.p1.trim().take(16), customSpyWord = action.p2.trim().take(16)))) to "自定义词语已同步")
             "uc_start" -> {
                 val room = mp.undercover
+                if (room.phase == "playing") return Result.failure(IllegalStateException("本局已经开始"))
                 val valid = room.joinedIds.filter { hasPlayer(state, it) }
                 validateAllReady(state, "谁是卧底", valid, room.readyIds, 3)?.let { return Result.failure(IllegalStateException(it)) }
-                val pair = if (room.customCivWord.isNotBlank() && room.customSpyWord.isNotBlank()) room.customCivWord to room.customSpyWord else UNDERCOVER_PAIRS.random(rng)
+                val customCiv = if (action.b1) action.p1.trim().take(16) else room.customCivWord
+                val customSpy = if (action.b1) action.p2.trim().take(16) else room.customSpyWord
+                val pair = if (customCiv.isNotBlank() && customSpy.isNotBlank()) customCiv to customSpy else UNDERCOVER_PAIRS.random(rng)
                 val spyId = valid.random(rng)
                 val words = valid.associateWith { id -> if (id == spyId) pair.second else pair.first }
                 val started = room.copy(
                     phase = "playing",
                     joinedIds = valid,
+                    customCivWord = customCiv,
+                    customSpyWord = customSpy,
                     wordsByMember = words,
                     spyId = spyId,
                     civWord = pair.first,
@@ -470,7 +509,8 @@ object MultiplayerEngine {
             }
             "dice_789_leave" -> {
                 val room = mp.dice
-                Result.success(state.copy(mp = mp.copy(dice = room.copy(dice789PlayerIds = room.dice789PlayerIds - actor.id, dice789ReadyIds = room.dice789ReadyIds - actor.id))) to "${actor.name} 已退出 789")
+                val updated = room.without789Players(setOf(actor.id))
+                Result.success(state.copy(mp = mp.copy(dice = updated)) to "${actor.name} 已退出 789")
             }
             "dice_789_roll" -> {
                 val room = mp.dice
@@ -529,6 +569,7 @@ object MultiplayerEngine {
             "rl_bullets" -> Result.success(state.copy(mp = mp.copy(roulette = mp.roulette.copy(bullets = action.n1.coerceIn(1, 3)))) to "已设为 ${action.n1.coerceIn(1, 3)} 发装弹")
             "rl_start" -> {
                 val r = mp.roulette
+                if (r.phase == "playing") return Result.failure(IllegalStateException("轮盘已经开始"))
                 val valid = r.playerIds.filter { hasPlayer(state, it) }
                 validateAllReady(state, "俄罗斯轮盘", valid, r.readyIds, 2)?.let { return Result.failure(IllegalStateException(it)) }
                 val ch = (List(r.bullets) { true } + List(6 - r.bullets) { false }).shuffled(rng)
@@ -573,6 +614,7 @@ object MultiplayerEngine {
             "mine_count" -> Result.success(state.copy(mp = mp.copy(roulette = mp.roulette.copy(mineCount = action.n1.coerceIn(1, 4)))) to "已设为 ${action.n1.coerceIn(1, 4)} 颗暗雷")
             "mine_start" -> {
                 val r = mp.roulette
+                if (r.minePhase == "playing") return Result.failure(IllegalStateException("踩雷局已经开始"))
                 val valid = r.minePlayerIds.filter { hasPlayer(state, it) }
                 validateAllReady(state, "16 宫格踩雷", valid, r.mineReadyIds, 2)?.let { return Result.failure(IllegalStateException(it)) }
                 val mines = (0 until 16).shuffled(rng).take(r.mineCount)
@@ -619,6 +661,7 @@ object MultiplayerEngine {
             }
             "bomb_start" -> {
                 val b = mp.bomb
+                if (b.phase == "playing") return Result.failure(IllegalStateException("数字炸弹已经开始"))
                 val valid = b.playerIds.filter { hasPlayer(state, it) }
                 validateAllReady(state, "数字炸弹", valid, b.readyIds, 2)?.let { return Result.failure(IllegalStateException(it)) }
                 val started = b.copy(phase = "playing", playerIds = valid, turnIndex = 0, low = 1, high = 100, secret = rng.nextInt(2, 100), attempts = 0, boom = false, lastLog = "全员就绪！炸弹已藏好（1–100），轮到 ${nameOf(state, valid.first())} 报数")
@@ -669,20 +712,22 @@ object MultiplayerEngine {
             "ml_vote" -> {
                 val ml = mp.mostLikely
                 if (ml.revealed) return Result.failure(IllegalStateException("本题已开奖，点「下一题」继续"))
-                val target = state.allGamePlayers().find { it.id == action.p1 } ?: return Result.failure(IllegalArgumentException("请选择候选玩家"))
+                val players = state.allGamePlayers()
+                val target = players.find { it.id == action.p1 } ?: return Result.failure(IllegalArgumentException("请选择候选玩家"))
                 val nextJoined = (ml.joinedIds + actor.id).distinct()
                 val nextVotes = ml.votesByMember + (actor.id to target.id)
-                val shouldReveal = nextJoined.size >= 2 && nextVotes.keys.containsAll(nextJoined)
+                val shouldReveal = nextVotes.size >= 2 && players.all { it.id in nextVotes }
                 val updated = ml.copy(joinedIds = nextJoined, votesByMember = nextVotes, revealed = shouldReveal)
                 var nextState = state.copy(mp = mp.copy(mostLikely = updated))
                 if (shouldReveal) {
                     val topId = nextVotes.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: target.id
                     nextState = appendHistory(nextState, "谁最可能", "「${ml.prompt}」最高票：${nameOf(state, topId)}")
                 }
-                Result.success(nextState to if (shouldReveal) "全员投完，结果已同步揭晓！" else "🎭 你已匿名投给 ${target.name}（已投 ${nextVotes.size}/${nextJoined.size}）")
+                Result.success(nextState to if (shouldReveal) "全员投完，结果已同步揭晓！" else "🎭 你已匿名投给 ${target.name}（已投 ${nextVotes.size}/${players.size}）")
             }
             "ml_reveal" -> {
                 val ml = mp.mostLikely
+                if (ml.revealed) return Result.failure(IllegalStateException("本题已开奖，点「下一题」继续"))
                 if (ml.votesByMember.size < 2) return Result.failure(IllegalStateException("至少需要 2 位室友投完票才能揭晓！"))
                 val topId = ml.votesByMember.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: ""
                 val updated = ml.copy(revealed = true)
@@ -700,10 +745,11 @@ object MultiplayerEngine {
             "tipsy_add_anon" -> {
                 val q = action.p1.trim().take(80)
                 if (q.isEmpty()) return Result.failure(IllegalArgumentException("写一个匿名真心话问题塞进盒子吧"))
+                if (mp.tipsy.anonQuestions.size >= 30) return Result.failure(IllegalStateException("匿名问题盒已满，请先抽题"))
                 // Zero author stored!
                 val updated = mp.tipsy.copy(
                     deckTab = 3,
-                    anonQuestions = (mp.tipsy.anonQuestions + q).take(30),
+                    anonQuestions = mp.tipsy.anonQuestions + q,
                 )
                 Result.success(state.copy(mp = mp.copy(tipsy = updated)) to "🎭 已秘密塞进匿名问题盒（盒内共 ${updated.anonQuestions.size} 题，不记名）")
             }
