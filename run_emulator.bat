@@ -7,7 +7,7 @@ set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
 set "EMU=%ANDROID_HOME%\emulator\emulator.exe"
 set "AVD=xianji35"
 set "AVD_DIR=%ANDROID_AVD_HOME%\%AVD%.avd"
-set "APK=%~dp0dist\tongyan-1.0.0.apk"
+set "APK=%~dp0dist\tongyan-1.0.1.apk"
 
 echo [1/4] Checking for stale AVD lock files...
 tasklist /FI "IMAGENAME eq qemu-system-x86_64.exe" 2>nul | find /I "qemu-system-x86_64.exe" >nul
