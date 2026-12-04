@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 同檐图标底色：品牌蓝对角渐变 -->
+<!-- 同檐 1G 图标底色：电光蓝→靛紫→柔粉活力渐变 + 双角光晕 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 主对角渐变 -->
     <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -14,8 +15,51 @@
                 android:startY="0"
                 android:endX="108"
                 android:endY="108">
-                <item android:offset="0" android:color="#FF3D8BFF" />
-                <item android:offset="1" android:color="#FF0656E0" />
+                <item android:offset="0" android:color="#FF3578FF" />
+                <item android:offset="0.52" android:color="#FF5E46FF" />
+                <item android:offset="1" android:color="#FF9A2EFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 左上晴空光晕 -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="28"
+                android:centerY="22"
+                android:gradientRadius="58">
+                <item android:offset="0" android:color="#756CE5FF" />
+                <item android:offset="0.6" android:color="#1F6CE5FF" />
+                <item android:offset="1" android:color="#006CE5FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 右下洋红活力光晕 -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="84"
+                android:centerY="88"
+                android:gradientRadius="54">
+                <item android:offset="0" android:color="#7AFF47A3" />
+                <item android:offset="0.6" android:color="#1FFF47A3" />
+                <item android:offset="1" android:color="#00FF47A3" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 中心柔光 -->
+    <path android:pathData="M20,52 A34,34 0 1,0 88,52 A34,34 0 1,0 20,52 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="34">
+                <item android:offset="0" android:color="#3DFFFFFF" />
+                <item android:offset="0.55" android:color="#14B5D0FF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
             </gradient>
         </aapt:attr>
     </path>
