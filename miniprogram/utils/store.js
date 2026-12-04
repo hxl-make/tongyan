@@ -38,6 +38,41 @@ function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+function emptyDormState() {
+  const now = Date.now();
+  return {
+    version: 1,
+    updatedAt: now,
+    onboarded: false,
+    darkMode: null, // null = follow system, true = dark, false = light
+    dormName: "",
+    activeMemberId: "",
+    members: [],
+    mealOrders: [],
+    expenses: [],
+    healthAreas: defaultHealthAreas(now),
+    chores: {
+      tasks: ["倒垃圾", "扫地拖地", "清理洗手台"],
+      rotation: [],
+      index: 0,
+      logs: []
+    },
+    quietRule: {
+      start: "23:30",
+      end: "07:00",
+      confirmedIds: [],
+      lastRemindAt: 0
+    },
+    reminders: [],
+    acVotes: [],
+    sharedItems: [],
+    notices: [],
+    drawRounds: [],
+    gameHistory: [],
+    ladyRules: defaultLadyRules()
+  };
+}
+
 function defaultSeedState() {
   const now = Date.now();
   const m1 = { id: "m-1", name: "小禾", statusId: "in_dorm", statusNote: "", merit: 40, shields: 1 };
@@ -83,10 +118,15 @@ function defaultSeedState() {
 
 function normalizeState(raw) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.members) || raw.members.length === 0) {
-    return defaultSeedState();
+    const empty = emptyDormState();
+    if (raw && (raw.darkMode === true || raw.darkMode === false)) {
+      empty.darkMode = raw.darkMode;
+    }
+    return empty;
   }
-  const base = defaultSeedState();
+  const base = emptyDormState();
   const merged = Object.assign({}, base, raw);
+  merged.onboarded = true;
   if (!merged.members.some((m) => m.id === merged.activeMemberId)) {
     merged.activeMemberId = merged.members[0].id;
   }
@@ -112,6 +152,19 @@ function getState() {
   return cachedState;
 }
 
+function isOnboarded() {
+  const st = getState();
+  return Boolean(st.onboarded && Array.isArray(st.members) && st.members.length > 0);
+}
+
+function resetToEmpty() {
+  const empty = emptyDormState();
+  empty.darkMode = cachedState ? cachedState.darkMode : null;
+  cachedState = empty;
+  writeRawStorage(empty);
+  return empty;
+}
+
 function persist(next) {
   const stamped = Object.assign({}, next, { updatedAt: Date.now() });
   cachedState = stamped;
@@ -129,29 +182,58 @@ function resetToSeed() {
   return persist(defaultSeedState());
 }
 
-function resetBlankDorm(dormName, myName) {
+function setupDorm(dormName, leaderName, extraNames) {
+  const cleanDorm = String(dormName || "").trim().slice(0, 24);
+  if (!cleanDorm) return { ok: false, error: "请填写寝室名称" };
+  const cleanLeader = String(leaderName || "").trim().slice(0, 12);
+  if (!cleanLeader) return { ok: false, error: "请填写室长昵称" };
+
+  const seen = new Set([cleanLeader]);
+  const extras = [];
+  const rawExtras = Array.isArray(extraNames) ? extraNames : [];
+  for (let i = 0; i < rawExtras.length; i++) {
+    const clean = String(rawExtras[i] || "").trim().slice(0, 12);
+    if (!clean) continue;
+    if (seen.has(clean)) return { ok: false, error: `室友昵称「${clean}」重复了，请修改` };
+    seen.add(clean);
+    extras.push(clean);
+  }
+  if (1 + extras.length > 6) {
+    return { ok: false, error: "小程序寝室最多支持 6 位成员" };
+  }
+
   const now = Date.now();
-  const me = {
+  const leader = {
     id: logic.newId("m"),
-    name: String(myName || "我").trim().slice(0, 12) || "我",
+    name: cleanLeader,
     statusId: "in_dorm",
     statusNote: "",
     merit: 20,
     shields: 0
   };
-  return persist({
+  const members = [leader].concat(
+    extras.map((name) => ({
+      id: logic.newId("m"),
+      name,
+      statusId: "in_dorm",
+      statusNote: "",
+      merit: 20,
+      shields: 0
+    }))
+  );
+  const state = persist({
     version: 1,
     updatedAt: now,
     onboarded: true,
     darkMode: getState().darkMode,
-    dormName: String(dormName || "我的寝室").trim().slice(0, 24) || "我的寝室",
-    activeMemberId: me.id,
-    members: [me],
+    dormName: cleanDorm,
+    activeMemberId: leader.id,
+    members,
     mealOrders: [],
     expenses: [],
     healthAreas: defaultHealthAreas(now),
-    chores: { tasks: ["倒垃圾", "扫地拖地", "清理洗手台"], rotation: [me.id], index: 0, logs: [] },
-    quietRule: { start: "23:30", end: "07:00", confirmedIds: [me.id], lastRemindAt: 0 },
+    chores: { tasks: ["倒垃圾", "扫地拖地", "清理洗手台"], rotation: members.map((m) => m.id), index: 0, logs: [] },
+    quietRule: { start: "23:30", end: "07:00", confirmedIds: [leader.id], lastRemindAt: 0 },
     reminders: [],
     acVotes: [],
     sharedItems: [],
@@ -160,6 +242,16 @@ function resetBlankDorm(dormName, myName) {
     gameHistory: [],
     ladyRules: defaultLadyRules()
   });
+  return { ok: true, state };
+}
+
+function resetBlankDorm(dormName, myName, extraNames) {
+  const res = setupDorm(
+    String(dormName || "我的寝室").trim() || "我的寝室",
+    String(myName || "我").trim() || "我",
+    extraNames
+  );
+  return res.ok ? res.state : getState();
 }
 
 function exportJson() {
@@ -742,6 +834,9 @@ function recordGame(gameName, summary) {
 
 module.exports = {
   getState,
+  isOnboarded,
+  setupDorm,
+  resetToEmpty,
   resetToSeed,
   resetBlankDorm,
   exportJson,

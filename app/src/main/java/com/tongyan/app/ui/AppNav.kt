@@ -64,10 +64,11 @@ fun AppNav(
 
     val lanRole by syncManager.role.collectAsState()
     val inGuestMode by repo.inGuestMode.collectAsState()
+    val needsOnboarding = !inGuestMode && (!state.onboarded || state.members.isEmpty())
     val currentRoute = subStack.lastOrNull() ?: activeTab
     val isMainTab = subStack.isEmpty()
 
-    BackHandler(enabled = subStack.isNotEmpty() || activeTab != "home") {
+    BackHandler(enabled = subStack.isNotEmpty() || (!needsOnboarding && activeTab != "home")) {
         if (subStack.isNotEmpty()) subStack.removeAt(subStack.lastIndex) else activeTab = "home"
     }
 
@@ -123,6 +124,70 @@ fun AppNav(
         currentRoute == "undercover" -> "谁是卧底"
         currentRoute == "mostlikely" -> "谁最可能…"
         else -> "同檐"
+    }
+
+    if (needsOnboarding) {
+        Scaffold(
+            containerColor = c.ground,
+            snackbarHost = { MetaSnackbarHost(snackbarHostState) },
+            topBar = {
+                if (currentRoute == "qr_scan") {
+                    Surface(color = c.surface, shadowElevation = if (c.isDark) 0.dp else 1.dp) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .height(56.dp)
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MetaActionIconButton(icon = TyIcons.Back, contentDescription = "返回", onClick = ::popBack)
+                                Text(text = "扫码加入寝室 / 游戏", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = c.text)
+                            }
+                            HorizontalDivider(thickness = 0.75.dp, color = c.outline.copy(alpha = 0.7f))
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                if (currentRoute == "qr_scan") {
+                    QrScanScreen(
+                        state = state,
+                        syncManager = syncManager,
+                        onJoinedGame = { targetRoute ->
+                            popBack()
+                            navigate(targetRoute)
+                        },
+                        onToast = showToast,
+                        onJoinedSameDorm = {
+                            selectMainTab("home")
+                            showIdentityDialog = true
+                        },
+                    )
+                } else {
+                    OnboardingScreen(
+                        repo = repo,
+                        syncManager = syncManager,
+                        isDark = isDark,
+                        onCreated = {
+                            selectMainTab("home")
+                            showToast("🎉 寝室创建成功，欢迎入住！")
+                        },
+                        onJoinedDorm = {
+                            selectMainTab("home")
+                            showIdentityDialog = true
+                            showToast("🎉 已同步加入寝室，请选择你的名字")
+                        },
+                        onOpenScan = { navigate("qr_scan") },
+                        onToast = showToast,
+                    )
+                }
+            }
+        }
+        return
     }
 
     Scaffold(
@@ -201,7 +266,7 @@ fun AppNav(
                                     .clickable {
                                         syncManager.disconnectClient()
                                         selectMainTab("games")
-                                        showToast("已退出跨寝访客房，恢复本机寝室数据")
+                                        showToast(if (repo.state.value.onboarded) "已退出跨寝访客房，恢复本机寝室数据" else "已退出跨寝访客房")
                                     }
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                             ) {

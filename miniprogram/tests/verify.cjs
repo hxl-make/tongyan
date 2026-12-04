@@ -286,6 +286,36 @@ test("PokerEngine evaluates Zhajinhua hands and 235-beats-trips rule", () => {
 
 console.log("\n[3] Store Lifecycle & Snapshot Compatibility Tests");
 
+test("Fresh install starts un-onboarded until leader creates or joins a dorm", () => {
+  const empty = store.resetToEmpty();
+  assert.equal(empty.onboarded, false);
+  assert.equal(empty.members.length, 0);
+  assert.equal(store.isOnboarded(), false);
+
+  assert.equal(store.setupDorm("  ", "室长").ok, false);
+  assert.equal(store.setupDorm("3栋518", "  ").ok, false);
+  assert.equal(store.setupDorm("3栋518", "室长", ["室长"]).ok, false);
+  assert.equal(store.setupDorm("3栋518", "室长", ["A", "B", "C", "D", "E", "F"]).ok, false);
+
+  const created = store.setupDorm("3栋518", "室长", ["阿远", "陈晨"]);
+  assert.equal(created.ok, true);
+  assert.equal(store.isOnboarded(), true);
+  assert.equal(created.state.dormName, "3栋518");
+  assert.deepEqual(
+    created.state.members.map((m) => m.name),
+    ["室长", "阿远", "陈晨"]
+  );
+
+  // Joining an existing dorm via snapshot code onboards an empty install.
+  const code = sync.buildSnapshotCode();
+  store.resetToEmpty();
+  assert.equal(store.isOnboarded(), false);
+  const imp = store.importJson(code);
+  assert.equal(imp.ok, true);
+  assert.equal(store.isOnboarded(), true);
+  assert.equal(store.getState().dormName, "3栋518");
+});
+
 test("Full store flow: meals, AA, chores, quiet, AC, fair draw, shields, snapshot roundtrip", () => {
   const s0 = store.resetToSeed();
   assert.equal(s0.members.length, 4);

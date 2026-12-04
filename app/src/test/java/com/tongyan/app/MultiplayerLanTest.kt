@@ -24,7 +24,7 @@ class MultiplayerLanTest {
             delete()
             deleteOnExit()
         }
-        return DormRepository(f)
+        return seededRepo(f)
     }
 
     private fun DormState.act(type: String, id: String = "m-1", p1: String = ""): DormState =

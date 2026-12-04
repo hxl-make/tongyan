@@ -42,6 +42,7 @@ class DormRepository(private val file: File) {
     private fun readSnapshot(source: File): DormState? = if (!source.isFile) null else runCatching {
         json.decodeFromString<DormState>(source.readText()).takeIf { it.members.isNotEmpty() }
             ?.let(MultiplayerEngine::recoverOrphanedSeats)
+            ?.let { if (it.onboarded) it else it.copy(onboarded = true) }
     }.getOrNull()
 
     private fun loadInitial(): DormState {
@@ -55,7 +56,7 @@ class DormRepository(private val file: File) {
         } catch (_: IOException) {
             failedSaves.trySend(Unit)
         }
-        return recovered ?: defaultSeedState()
+        return recovered ?: emptyDormState()
     }
 
     private fun finishRecovery() {
@@ -72,25 +73,12 @@ class DormRepository(private val file: File) {
         }
     }
 
-    private fun defaultSeedState(): DormState {
-        val m1 = Roommate(id = "m-1", name = "小禾", statusId = "in_dorm", merit = 40, shields = 1)
-        val m2 = Roommate(id = "m-2", name = "阿远", statusId = "canteen", merit = 25, shields = 0)
-        val m3 = Roommate(id = "m-3", name = "陈晨", statusId = "library", merit = 20, shields = 0)
-        val m4 = Roommate(id = "m-4", name = "小满", statusId = "headphones", merit = 20, shields = 0)
-        val members = listOf(m1, m2, m3, m4)
-        return DormState(
-            onboarded = true,
-            dormName = "6栋402",
-            activeMemberId = m1.id,
-            members = members,
-            chores = ChoreState(rotation = members.map { it.id }),
-            quietRule = QuietRule(start = "23:30", end = "07:00", confirmedIds = listOf(m1.id, m2.id)),
-            sharedItems = listOf(
-                SharedItem(name = "大功率吹风机", note = "靠门桌角", ownerId = m1.id, ownerName = m1.name),
-                SharedItem(name = "十字螺丝刀/工具盒", note = "阳台柜子", ownerId = m2.id, ownerName = m2.name),
-            ),
-        )
-    }
+    private fun emptyDormState(): DormState = DormState(
+        onboarded = false,
+        dormName = "",
+        activeMemberId = "",
+        members = emptyList(),
+    )
 
     private fun writeSnapshot(snapshot: DormState): Result<Unit> = try {
         finishRecovery()
@@ -110,7 +98,7 @@ class DormRepository(private val file: File) {
 
     private fun persist(next: DormState, requireDisk: Boolean = false): DormState {
         val stamped = next.copy(updatedAt = nextRevision())
-        if (activeGuestId == null) {
+        if (activeGuestId == null && stamped.onboarded && stamped.members.isNotEmpty()) {
             val saved = writeSnapshot(stamped)
             if (requireDisk) saved.getOrThrow()
         }
@@ -213,20 +201,48 @@ class DormRepository(private val file: File) {
         savedOwnDorm?.let { own ->
             val nextOwn = own.copy(darkMode = dark)
             savedOwnDorm = nextOwn
-            writeSnapshot(nextOwn)
+            if (nextOwn.onboarded && nextOwn.members.isNotEmpty()) writeSnapshot(nextOwn)
         }
         update { it.copy(darkMode = dark) }
     }
 
-    fun setupDorm(dormName: String, myName: String) = update { st ->
-        val me = Roommate(name = myName.trim().ifEmpty { "我" }, merit = 20)
-        st.copy(
-            onboarded = true,
-            dormName = dormName.trim().ifEmpty { "我的寝室" },
-            activeMemberId = me.id,
-            members = listOf(me),
-            chores = st.chores.copy(rotation = listOf(me.id), index = 0),
+    @Synchronized
+    fun setupDorm(
+        dormName: String,
+        leaderName: String,
+        extraMemberNames: List<String> = emptyList(),
+    ): String? {
+        val cleanDorm = dormName.trim().take(24)
+        if (cleanDorm.isEmpty()) return "请填写寝室名称"
+        val cleanLeader = leaderName.trim().take(12)
+        if (cleanLeader.isEmpty()) return "请填写室长昵称"
+        val seen = linkedSetOf(cleanLeader)
+        val extraClean = mutableListOf<String>()
+        for (raw in extraMemberNames) {
+            val clean = raw.trim().take(12)
+            if (clean.isEmpty()) continue
+            if (!seen.add(clean)) return "室友昵称「$clean」重复了，请修改"
+            extraClean += clean
+        }
+        if (1 + extraClean.size > MAX_DORM_MEMBERS) {
+            return "寝室最多支持 $MAX_DORM_MEMBERS 位成员"
+        }
+        val leader = Roommate(name = cleanLeader, statusId = "in_dorm", merit = 20)
+        val others = extraClean.map { Roommate(name = it, statusId = "in_dorm", merit = 20) }
+        val members = listOf(leader) + others
+        val cur = _state.value
+        persist(
+            DormState(
+                onboarded = true,
+                darkMode = cur.darkMode,
+                dormName = cleanDorm,
+                activeMemberId = leader.id,
+                members = members,
+                chores = ChoreState(rotation = members.map { it.id }, index = 0),
+                quietRule = QuietRule(start = "23:30", end = "07:00", confirmedIds = listOf(leader.id)),
+            ),
         )
+        return null
     }
 
     fun renameDorm(name: String) = update { st ->

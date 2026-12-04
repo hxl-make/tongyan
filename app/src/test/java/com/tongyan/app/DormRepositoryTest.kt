@@ -19,8 +19,52 @@ class DormRepositoryTest {
     private val file get() = File(folder.root, "dorm.json")
 
     @Test
-    fun guestEditsAndThemeNeverReplacePersonalDorm() {
+    fun freshInstallStartsEmptyUntilLeaderCreatesDorm() {
         val repo = DormRepository(file)
+        assertFalse(repo.state.value.onboarded)
+        assertTrue(repo.state.value.members.isEmpty())
+        assertEquals("", repo.state.value.dormName)
+        assertFalse(file.exists())
+
+        // Toggling theme before creating a dorm stays in memory without writing an empty file.
+        repo.toggleDarkMode(currentlyDark = false)
+        assertEquals(true, repo.state.value.darkMode)
+        assertFalse(file.exists())
+
+        // Validation guards.
+        assertNotNull(repo.setupDorm("  ", "小禾"))
+        assertNotNull(repo.setupDorm("5栋301", "  "))
+        assertNotNull(repo.setupDorm("5栋301", "小禾", listOf("小禾")))
+        assertNotNull(repo.setupDorm("5栋301", "小禾", listOf("阿远", "阿远")))
+        assertNotNull(repo.setupDorm("5栋301", "小禾", (1..20).map { "室友$it" }))
+        assertFalse(repo.state.value.onboarded)
+
+        // Valid leader setup creates a clean dorm preserving chosen theme.
+        assertNull(repo.setupDorm(" 5栋301 ", " 小禾 ", listOf(" 阿远 ", "陈晨", "  ")))
+        val created = repo.state.value
+        assertTrue(created.onboarded)
+        assertEquals("5栋301", created.dormName)
+        assertEquals(true, created.darkMode)
+        assertEquals(listOf("小禾", "阿远", "陈晨"), created.members.map { it.name })
+        assertEquals(created.members.first().id, created.activeMemberId)
+        assertEquals(created.members.map { it.id }, created.chores.rotation)
+        assertTrue(created.sharedItems.isEmpty())
+        assertEquals(created, DormRepository(file).state.value)
+    }
+
+    @Test
+    fun legacySavedDormWithoutOnboardedFlagLoadsAsOnboarded() {
+        val legacy = sampleDormState("老寝室").copy(onboarded = false)
+        file.writeText(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(com.tongyan.app.model.DormState.serializer(), legacy))
+        val loaded = DormRepository(file).state.value
+        assertTrue(loaded.onboarded)
+        assertEquals("老寝室", loaded.dormName)
+        assertEquals(4, loaded.members.size)
+    }
+
+    @Test
+    fun guestEditsAndThemeNeverReplacePersonalDorm() {
+        val repo = seededRepo(file)
         repo.renameDorm("自己的寝室")
         repo.addExpense("电费", "水电费", 800, "m-1", listOf("m-2"), "")
         val own = repo.state.value
@@ -39,7 +83,7 @@ class DormRepositoryTest {
 
     @Test
     fun sameNicknameCannotReuseAnotherSeat() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         assertTrue(repo.registerGameGuest(repo.state.value.members.first().name).isFailure)
         val guest = repo.registerGameGuest("好友").getOrThrow()
         assertTrue(repo.registerGameGuest("好友").isFailure)
@@ -50,8 +94,8 @@ class DormRepositoryTest {
 
     @Test
     fun laterRoomSnapshotsKeepLocalBillsAndReceiveIndependentHostChanges() {
-        val host = DormRepository(File(folder.root, "host.json"))
-        val client = DormRepository(file)
+        val host = seededRepo(File(folder.root, "host.json"))
+        val client = seededRepo(file)
         fun addBill(repo: DormRepository, title: String): String {
             repo.addExpense(title, "水电费", 800, "m-1", listOf("m-2"), "")
             return repo.state.value.expenses.first().id
@@ -91,8 +135,8 @@ class DormRepositoryTest {
 
     @Test
     fun concurrentPaymentsOnOneExpensePreserveEachMembersProgress() {
-        val host = DormRepository(File(folder.root, "host.json"))
-        val client = DormRepository(file)
+        val host = seededRepo(File(folder.root, "host.json"))
+        val client = seededRepo(file)
         host.addExpense("AA", "水电费", 900, "m-1", listOf("m-2", "m-3", "m-4"), "")
         val initial = host.state.value
         val id = initial.expenses.single().id
@@ -110,8 +154,8 @@ class DormRepositoryTest {
 
     @Test
     fun openMealsMergeSeparateDinersAndHostBillingClosesLocalDraft() {
-        val host = DormRepository(File(folder.root, "host.json"))
-        val client = DormRepository(file)
+        val host = seededRepo(File(folder.root, "host.json"))
+        val client = seededRepo(file)
         val id = host.createMealOrder("午饭", "").id
         host.upsertMealDish(id, "m-1", "米饭", "")
         val initial = host.state.value
@@ -132,7 +176,7 @@ class DormRepositoryTest {
 
     @Test
     fun gameResponseMatchesPublishedRevisionEvenIfClockMovesBackwards() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         val olderSnapshot = repo.exportJson()
         val future = System.currentTimeMillis() + 60_000
         repo.applyRemoteState(repo.state.value.copy(updatedAt = future))
@@ -147,7 +191,7 @@ class DormRepositoryTest {
 
     @Test
     fun startupRecoversCompleteTempSnapshotWhenMainFileIsUnreadable() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         repo.renameDorm("保存到临时文件")
         val expected = repo.state.value
         val tmp = File(folder.root, "dorm.json.tmp")
@@ -163,8 +207,9 @@ class DormRepositoryTest {
         file.writeText("{}")
         File(folder.root, "dorm.json.tmp").writeText("{unfinished")
         val repo = DormRepository(file)
-        assertTrue(repo.state.value.members.isNotEmpty())
-        repo.renameDorm("恢复后")
+        assertFalse(repo.state.value.onboarded)
+        assertTrue(repo.state.value.members.isEmpty())
+        assertNull(repo.setupDorm("恢复后", "室长"))
         val damaged = folder.root.listFiles().orEmpty().filter { it.extension == "unreadable" }
         assertEquals(setOf("{}", "{unfinished"), damaged.map { it.readText() }.toSet())
         assertEquals("恢复后", DormRepository(file).state.value.dormName)
@@ -172,7 +217,7 @@ class DormRepositoryTest {
 
     @Test
     fun failedReplacementRetainsLastFileAndReportsFailure() = runBlocking {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         repo.renameDorm("已保存")
         val saved = repo.state.value
         assertTrue(File(folder.root, "dorm.json.tmp").mkdir())
@@ -186,7 +231,7 @@ class DormRepositoryTest {
 
     @Test
     fun simultaneousChangesKeepAllEntriesInMemoryAndOnDisk() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         val pool = Executors.newFixedThreadPool(4)
         val go = CountDownLatch(1)
         try {
@@ -207,7 +252,7 @@ class DormRepositoryTest {
 
     @Test
     fun billingTwicePreservesReceivedPaymentAndAwardsMeritOnce() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         val initialMerit = repo.state.value.members.first().merit
         val order = repo.createMealOrder("午饭", "")
         repo.upsertMealDish(order.id, "m-2", "面", "")
@@ -223,7 +268,7 @@ class DormRepositoryTest {
 
     @Test
     fun staleDrawActionsCannotAwardPointsOrSpendShieldsTwice() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         val round = repo.runFairDraw("跑腿", 1, false, listOf("m-1", "m-2"), emptyMap()).getOrThrow()
         val winner = round.winnerIds.single()
         val other = round.entrantIds.first { it != winner }
@@ -237,7 +282,7 @@ class DormRepositoryTest {
 
     @Test
     fun unchangedOrInvalidQuietHoursKeepExistingConfirmations() {
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         val before = repo.state.value.quietRule
         assertNotNull(repo.saveQuietRule(before.start, before.end))
         assertNotNull(repo.saveQuietRule("25:01", ""))

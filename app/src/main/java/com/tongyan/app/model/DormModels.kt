@@ -219,7 +219,7 @@ data class DormState(
     val updatedAt: Long = System.currentTimeMillis(),
     val onboarded: Boolean = false,
     val darkMode: Boolean? = null, // null = follow system
-    val dormName: String = "6栋402",
+    val dormName: String = "",
     val activeMemberId: String = "",
     val members: List<Roommate> = emptyList(),
     val mealOrders: List<MealOrder> = emptyList(),

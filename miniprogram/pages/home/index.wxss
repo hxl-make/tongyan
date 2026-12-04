@@ -123,3 +123,64 @@
   font-size: 23rpx;
   color: var(--text-muted);
 }
+
+.ob-hero {
+  border-radius: 36rpx;
+  padding: 32rpx;
+  color: #ffffff;
+  background: linear-gradient(135deg, #3578ff 0%, #5e46ff 55%, #8c36ff 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.ob-theme-btn {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.ob-tabs {
+  display: flex;
+  background-color: var(--tonal);
+  border-radius: 999rpx;
+  padding: 8rpx;
+  gap: 8rpx;
+}
+
+.ob-tab {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ob-tab-active {
+  background-color: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.ob-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.ob-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ob-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}

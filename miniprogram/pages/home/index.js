@@ -1,11 +1,20 @@
 const store = require("../../utils/store");
 const logic = require("../../utils/logic");
 const { STATUS_PRESETS } = require("../../utils/constants");
-const { toast, vibrate } = require("../../utils/sync");
+const { toast, vibrate, pullFromLan } = require("../../utils/sync");
 
 Page({
   data: {
     isDark: false,
+    needsOnboarding: false,
+    obTab: 0,
+    obDormName: "",
+    obLeaderName: "",
+    obExtraInput: "",
+    obExtraMembers: [],
+    obPasteText: "",
+    obLanAddress: "",
+    obBusy: false,
     dormName: "",
     me: null,
     myStatus: STATUS_PRESETS[0],
@@ -29,6 +38,24 @@ Page({
     app.applyNavTheme();
     const isDark = app.isDark();
     const state = store.getState();
+
+    if (!store.isOnboarded()) {
+      try {
+        wx.hideTabBar({ animation: false });
+      } catch (e) {
+        // Ignore outside tab context
+      }
+      wx.setNavigationBarTitle({ title: "同檐 · 创建寝室" });
+      this.setData({ isDark, needsOnboarding: true });
+      return;
+    }
+
+    try {
+      wx.showTabBar({ animation: false });
+    } catch (e) {
+      // Ignore outside tab context
+    }
+
     const me = state.members.find((m) => m.id === state.activeMemberId) || state.members[0] || null;
     const myStatus = STATUS_PRESETS.find((p) => p.id === (me && me.statusId)) || STATUS_PRESETS[0];
 
@@ -62,6 +89,7 @@ Page({
 
     this.setData({
       isDark,
+      needsOnboarding: false,
       dormName: state.dormName,
       me,
       myStatus,
@@ -80,6 +108,116 @@ Page({
       dutyName: dutyMember ? dutyMember.name : "待安排",
       statusNoteInput: me ? me.statusNote || "" : ""
     });
+  },
+
+  onObSwitchTab(e) {
+    this.setData({ obTab: Number(e.currentTarget.dataset.tab) || 0 });
+  },
+
+  onObDormInput(e) {
+    this.setData({ obDormName: e.detail.value });
+  },
+
+  onObLeaderInput(e) {
+    this.setData({ obLeaderName: e.detail.value });
+  },
+
+  onObExtraInput(e) {
+    this.setData({ obExtraInput: e.detail.value });
+  },
+
+  onObAddExtra() {
+    const clean = String(this.data.obExtraInput || "").trim().slice(0, 12);
+    if (!clean) return;
+    const leader = String(this.data.obLeaderName || "").trim().slice(0, 12);
+    const list = this.data.obExtraMembers || [];
+    if (clean === leader || list.indexOf(clean) >= 0) {
+      toast(`室友昵称「${clean}」重复了`);
+      return;
+    }
+    if (1 + list.length >= 6) {
+      toast("小程序寝室最多支持 6 位成员");
+      return;
+    }
+    this.setData({
+      obExtraMembers: list.concat([clean]),
+      obExtraInput: ""
+    });
+  },
+
+  onObRemoveExtra(e) {
+    const name = e.currentTarget.dataset.name;
+    this.setData({
+      obExtraMembers: (this.data.obExtraMembers || []).filter((n) => n !== name)
+    });
+  },
+
+  onCreateDorm() {
+    const pending = String(this.data.obExtraInput || "").trim().slice(0, 12);
+    const list = this.data.obExtraMembers || [];
+    const extras = pending ? list.concat([pending]) : list;
+    const res = store.setupDorm(this.data.obDormName, this.data.obLeaderName, extras);
+    if (!res.ok) {
+      toast(res.error);
+      return;
+    }
+    vibrate("medium");
+    toast(`已创建寝室「${res.state.dormName}」`);
+    this.setData({ obDormName: "", obLeaderName: "", obExtraInput: "", obExtraMembers: [] });
+    this.refresh();
+  },
+
+  onObPasteInput(e) {
+    this.setData({ obPasteText: e.detail.value });
+  },
+
+  onObImportClipboard() {
+    wx.getClipboardData({
+      success: (res) => {
+        const text = res && res.data ? res.data : "";
+        const out = store.importJson(text);
+        if (!out.ok) {
+          toast(out.error);
+          return;
+        }
+        vibrate("medium");
+        toast(`已加入「${out.state.dormName}」，可点顶部切换名字`);
+        this.refresh();
+      },
+      fail() {
+        toast("无法读取剪贴板，请手动粘贴到下方输入框");
+      }
+    });
+  },
+
+  onObImportPasted() {
+    const out = store.importJson(this.data.obPasteText);
+    if (!out.ok) {
+      toast(out.error);
+      return;
+    }
+    vibrate("medium");
+    toast(`已加入「${out.state.dormName}」，可点顶部切换名字`);
+    this.setData({ obPasteText: "" });
+    this.refresh();
+  },
+
+  onObLanInput(e) {
+    this.setData({ obLanAddress: e.detail.value });
+  },
+
+  onObPullLan() {
+    if (this.data.obBusy) return;
+    this.setData({ obBusy: true });
+    pullFromLan(this.data.obLanAddress)
+      .then((st) => {
+        vibrate("medium");
+        toast(`已同步加入「${st.dormName}」`);
+        this.setData({ obLanAddress: "" });
+        this.refresh();
+      })
+      .catch((err) => toast(err.message || "拉取失败"))
+      .finally(() => this.setData({ obBusy: false }));
   },
 
   onToggleTheme() {

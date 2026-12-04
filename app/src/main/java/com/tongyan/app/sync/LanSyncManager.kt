@@ -98,6 +98,7 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
 
     @Synchronized
     fun startHost(port: Int = 8765, enableUdpBeacon: Boolean = true): Result<String> = runCatching {
+        require(repo.state.value.onboarded && repo.state.value.members.isNotEmpty()) { "请先由室长创建寝室，再开启联机房间" }
         disconnectClient()
         stopHost()
         val ss = ServerSocket(port)

@@ -1,4 +1,134 @@
-<view class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
+<view wx:if="{{needsOnboarding}}" class="page-wrap {{isDark ? 'theme-dark' : ''}}">
+  <view class="stack">
+    <view class="ob-hero">
+      <view class="row-between">
+        <view>
+          <view class="hero-kicker">同檐 · 寝室协作与聚会</view>
+          <view class="hero-title">欢迎来到同檐</view>
+        </view>
+        <view class="ob-theme-btn" hover-class="tap-active" bindtap="onToggleTheme">
+          <text>{{isDark ? '☀️ 浅色' : '🌙 深色'}}</text>
+        </view>
+      </view>
+      <view class="hero-sub">先由室长创建你们的寝室，建好后其他室友可通过口令或同 Wi-Fi 一键加入。</view>
+    </view>
+
+    <view class="ob-tabs">
+      <view
+        class="ob-tab {{obTab === 0 ? 'ob-tab-active' : ''}}"
+        data-tab="0"
+        bindtap="onObSwitchTab"
+      >🏠 室长创建寝室</view>
+      <view
+        class="ob-tab {{obTab === 1 ? 'ob-tab-active' : ''}}"
+        data-tab="1"
+        bindtap="onObSwitchTab"
+      >📶 室友加入寝室</view>
+    </view>
+
+    <view wx:if="{{obTab === 0}}" class="card stack-sm">
+      <view class="row-between">
+        <text class="h2">创建你们的寝室</text>
+        <view class="pill pill-primary"><text>室长建寝</text></view>
+      </view>
+      <text class="muted">数据离线存在本机，建好后随时可导出微信群口令或局域网同步给全寝室。</text>
+
+      <view class="ob-field">
+        <text class="ob-label">寝室名称 *</text>
+        <input
+          class="input"
+          placeholder="例如：6栋402"
+          maxlength="24"
+          value="{{obDormName}}"
+          bindinput="onObDormInput"
+        />
+      </view>
+
+      <view class="ob-field">
+        <text class="ob-label">室长昵称（你的名字）*</text>
+        <input
+          class="input"
+          placeholder="例如：小禾"
+          maxlength="12"
+          value="{{obLeaderName}}"
+          bindinput="onObLeaderInput"
+        />
+      </view>
+
+      <view class="ob-field">
+        <text class="ob-label">提前添加其他室友（选填，最多 6 人）</text>
+        <view class="row-gap-sm">
+          <input
+            class="input flex-1"
+            placeholder="输入室友昵称，如：阿远"
+            maxlength="12"
+            value="{{obExtraInput}}"
+            bindinput="onObExtraInput"
+          />
+          <view class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onObAddExtra">添加</view>
+        </view>
+      </view>
+
+      <view wx:if="{{obExtraMembers.length > 0}}" class="ob-chip-wrap">
+        <view
+          wx:for="{{obExtraMembers}}"
+          wx:key="*this"
+          class="chip"
+          data-name="{{item}}"
+          bindtap="onObRemoveExtra"
+        >
+          <text>{{item}} ×</text>
+        </view>
+      </view>
+
+      <view class="btn btn-primary" hover-class="tap-active" bindtap="onCreateDorm">
+        <text>🏠 创建寝室并进入</text>
+      </view>
+    </view>
+
+    <view wx:else class="stack">
+      <view class="card stack-sm">
+        <view class="row-between">
+          <text class="h2">方式一：粘贴微信群寝室口令</text>
+          <view class="pill pill-primary"><text>零服务器</text></view>
+        </view>
+        <text class="muted">请室长在「寝室 → 数据同步」复制寝室口令发到群里，你复制后点下方即可一键加入。</text>
+        <view class="btn btn-primary" hover-class="tap-active" bindtap="onObImportClipboard">
+          <text>📥 从剪贴板一键导入</text>
+        </view>
+        <textarea
+          class="textarea"
+          placeholder="或手动粘贴以 TONGYAN: 开头的寝室口令 / JSON"
+          maxlength="-1"
+          value="{{obPasteText}}"
+          bindinput="onObPasteInput"
+        />
+        <view wx:if="{{obPasteText}}" class="btn btn-tonal btn-sm" hover-class="tap-active" bindtap="onObImportPasted">
+          <text>导入上方口令并加入</text>
+        </view>
+      </view>
+
+      <view class="card stack-sm">
+        <view class="row-between">
+          <text class="h2">方式二：同 Wi-Fi 拉取房主寝室</text>
+          <view class="pill pill-warm"><text>互通安卓版</text></view>
+        </view>
+        <text class="muted">与安卓版房主连在同一 Wi-Fi 后，输入房主手机地址即可直接同步加入。</text>
+        <input
+          class="input"
+          placeholder="例如 192.168.1.20:8765"
+          value="{{obLanAddress}}"
+          bindinput="onObLanInput"
+        />
+        <view class="btn btn-tonal {{obBusy ? 'btn-disabled' : ''}}" hover-class="tap-active" bindtap="onObPullLan">
+          <text>{{obBusy ? '正在同步寝室…' : '📶 从房主手机拉取并加入'}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view wx:else class="page-wrap-tab {{isDark ? 'theme-dark' : ''}}">
   <view class="stack">
     <!-- Top Identity & Theme Bar -->
     <view class="row-between">

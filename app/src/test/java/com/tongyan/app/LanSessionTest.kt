@@ -33,7 +33,7 @@ class LanSessionTest {
 
     private fun delayedGuestAction(exitBeforeReply: Boolean) = runBlocking {
         val file = File(folder.root, "home.json")
-        val repo = DormRepository(file)
+        val repo = seededRepo(file)
         repo.renameDorm("我自己的寝室")
         val home = repo.state.value
         val guest = GameGuest(name = "来访者")
@@ -99,7 +99,7 @@ class LanSessionTest {
     }
 
     @Test fun returningGuestRejoinsTheirExistingSeat() = runBlocking {
-        val hostRepo = DormRepository(File(folder.root, "host"))
+        val hostRepo = seededRepo(File(folder.root, "host"))
         val host = LanSyncManager(hostRepo)
         val client = LanSyncManager(DormRepository(File(folder.root, "client")))
         try {
@@ -117,8 +117,8 @@ class LanSessionTest {
     }
 
     @Test fun backgroundClientResumesPollingTheSameRoom() = runBlocking {
-        val hostRepo = DormRepository(File(folder.root, "host"))
-        val clientRepo = DormRepository(File(folder.root, "client"))
+        val hostRepo = seededRepo(File(folder.root, "host"))
+        val clientRepo = seededRepo(File(folder.root, "client"))
         val host = LanSyncManager(hostRepo)
         val client = LanSyncManager(clientRepo)
         try {
@@ -134,6 +134,42 @@ class LanSessionTest {
             assertEquals("房主的新名字", clientRepo.state.value.dormName)
         } finally {
             client.shutdown()
+            host.shutdown()
+        }
+    }
+
+    @Test fun freshPhoneCannotHostBeforeSetupCanPlayAsGuestAndCanOnboardByJoiningHost() = runBlocking {
+        val hostRepo = DormRepository(File(folder.root, "leader.json"))
+        val host = LanSyncManager(hostRepo)
+        assertTrue(host.startHost(0, false).isFailure)
+        assertNull(hostRepo.setupDorm("8栋203", "室长", listOf("室友B")))
+
+        val freshFile = File(folder.root, "fresh.json")
+        val freshRepo = DormRepository(freshFile)
+        val freshSync = LanSyncManager(freshRepo)
+        try {
+            val port = host.startHost(0, false).getOrThrow().substringAfterLast(':')
+            val url = "http://127.0.0.1:$port"
+
+            // Cross-dorm guest mode before onboarding leaves fresh install un-onboarded on exit.
+            freshSync.joinGameAsGuest(url, "隔壁小王", "外寝").getOrThrow()
+            assertTrue(freshRepo.inGuestMode.value)
+            freshRepo.toggleDarkMode(currentlyDark = false)
+            assertFalse(freshFile.exists())
+            freshSync.disconnectClient()
+            assertFalse(freshRepo.state.value.onboarded)
+            assertTrue(freshRepo.state.value.members.isEmpty())
+            assertEquals(true, freshRepo.state.value.darkMode)
+            assertFalse(freshFile.exists())
+
+            // Same-dorm join completes onboarding and persists host's dorm locally.
+            freshSync.joinHost(url).getOrThrow()
+            assertTrue(freshRepo.state.value.onboarded)
+            assertEquals("8栋203", freshRepo.state.value.dormName)
+            assertEquals(listOf("室长", "室友B"), freshRepo.state.value.members.map { it.name })
+            assertEquals(freshRepo.state.value, DormRepository(freshFile).state.value)
+        } finally {
+            freshSync.shutdown()
             host.shutdown()
         }
     }

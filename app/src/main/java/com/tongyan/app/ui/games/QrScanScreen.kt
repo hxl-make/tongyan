@@ -158,13 +158,14 @@ fun QrScanScreen(
     syncManager: LanSyncManager,
     onJoinedGame: (String) -> Unit,
     onToast: (String) -> Unit,
+    onJoinedSameDorm: (() -> Unit)? = null,
 ) {
     val c = Ty.colors
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    val defaultName = state.members.find { it.id == state.activeMemberId }?.name ?: "外寝好友"
+    val defaultName = if (state.onboarded) state.members.find { it.id == state.activeMemberId }?.name ?: "" else ""
     var guestName by remember { mutableStateOf(defaultName) }
     var fromDorm by remember { mutableStateOf(state.dormName) }
     var manualUrl by remember { mutableStateOf("") }
@@ -196,6 +197,19 @@ fun QrScanScreen(
             } else {
                 onToast("图片中未识别到有效「同檐」游戏二维码")
             }
+        }
+    }
+
+    fun executeJoinSameDorm(invite: ParsedGameInvite) {
+        busy = true
+        scope.launch {
+            syncManager.joinHost(invite.baseUrl)
+                .onSuccess {
+                    onToast("🎉 已同步加入寝室，请选择你的名字！")
+                    onJoinedSameDorm?.invoke()
+                }
+                .onFailure { err -> onToast(err.message ?: "连接房间失败，请确认连在同一 Wi-Fi") }
+            busy = false
         }
     }
 
@@ -319,33 +333,45 @@ fun QrScanScreen(
             val inv = parsedInvite!!
             item {
                 TyCard {
-                    Text("✅ 已识别到跨寝游戏房间", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.ok)
+                    Text("✅ 已识别到联机房间", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.ok)
                     Text("房主：${inv.dormLabel.ifEmpty { inv.baseUrl }} · ${inv.baseUrl}", fontSize = 12.5.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+                    if (!state.onboarded && onJoinedSameDorm != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            enabled = !busy,
+                            onClick = { executeJoinSameDorm(inv) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text(if (busy) "正在同步寝室…" else "🏠 我是同寝室友 · 同步加入该寝室", fontWeight = FontWeight.ExtraBold) }
+                        HorizontalDivider(color = c.outline, modifier = Modifier.padding(vertical = 12.dp))
+                        Text("如果是外寝好友，填昵称即可临时跨寝开玩：", fontSize = 12.sp, color = c.textMuted)
+                    }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(value = guestName, onValueChange = { guestName = it.take(12) }, label = { Text("我在本局游戏的昵称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = guestName, onValueChange = { guestName = it.take(12) }, label = { Text("我在本局游戏的昵称") }, placeholder = { Text("如：隔壁阿杰") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = fromDorm, onValueChange = { fromDorm = it.take(16) }, label = { Text("我的寝室（展示为跨寝标签）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = fromDorm, onValueChange = { fromDorm = it.take(16) }, label = { Text("我的寝室（展示为跨寝标签，选填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
-                    Button(
-                        enabled = !busy,
-                        onClick = { executeJoin(inv) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                    ) { Text(if (busy) "正在加入房间…" else "🚀 立即跨寝加入游戏", fontWeight = FontWeight.ExtraBold) }
+                    if (!state.onboarded && onJoinedSameDorm != null) {
+                        FilledTonalButton(
+                            enabled = !busy,
+                            onClick = { executeJoin(inv) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text(if (busy) "正在加入房间…" else "🎭 我是外寝好友 · 临时跨寝玩一局", fontWeight = FontWeight.Bold) }
+                    } else {
+                        Button(
+                            enabled = !busy,
+                            onClick = { executeJoin(inv) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text(if (busy) "正在加入房间…" else "🚀 立即跨寝加入游戏", fontWeight = FontWeight.ExtraBold) }
+                    }
                 }
             }
         } else {
             item {
                 TyCard {
                     Text("或手动输入 / 粘贴房主二维码链接", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = guestName,
-                        onValueChange = { guestName = it.take(12) },
-                        label = { Text("我的游戏昵称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = manualUrl,
@@ -355,8 +381,30 @@ fun QrScanScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (!state.onboarded && onJoinedSameDorm != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                val parsed = QrCodeUtils.parseInvitePayload(manualUrl)
+                                if (parsed == null) onToast("链接或地址格式有误") else executeJoinSameDorm(parsed)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                        ) { Text("🏠 同寝室友 · 同步加入该寝室", fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = guestName,
+                        onValueChange = { guestName = it.take(12) },
+                        label = { Text("外寝访客游戏昵称") },
+                        placeholder = { Text("如：隔壁阿杰") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(10.dp))
-                    Button(
+                    FilledTonalButton(
                         enabled = !busy,
                         onClick = {
                             val parsed = QrCodeUtils.parseInvitePayload(manualUrl)
@@ -364,7 +412,7 @@ fun QrScanScreen(
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                    ) { Text("加入跨寝游戏房间", fontWeight = FontWeight.Bold) }
+                    ) { Text("🎭 外寝好友 · 加入跨寝游戏房间", fontWeight = FontWeight.Bold) }
                 }
             }
         }

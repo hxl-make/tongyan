@@ -19,6 +19,10 @@ Page({
   },
 
   onShow() {
+    if (!store.isOnboarded()) {
+      wx.switchTab({ url: "/pages/home/index" });
+      return;
+    }
     this.refresh();
   },
 
