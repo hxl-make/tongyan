@@ -71,7 +71,10 @@ fun DrawScreen(
 
         when (mode) {
             0 -> item { FairDrawSection(state, repo, onToast) }
-            1 -> item { WheelSection(state, repo, onToast) }
+            1 -> item {
+                val names = state.members.map { it.name }
+                key(names) { WheelSection(names, repo, onToast) }
+            }
             2 -> item { FingerLockSection(repo, onToast) }
         }
     }
@@ -88,7 +91,8 @@ private fun FairDrawSection(
     var activity by remember { mutableStateOf("凑人头听讲座") }
     var count by remember { mutableIntStateOf(1) }
     var fairMode by remember { mutableStateOf(true) }
-    var selectedIds by remember(state.members) { mutableStateOf(state.members.map { it.id }.toSet()) }
+    val memberIds = state.members.map { it.id }.toSet()
+    var selectedIds by remember(memberIds) { mutableStateOf(memberIds) }
     val excuses = remember { mutableStateMapOf<String, String>() }
 
     val weights = remember(selectedIds, state.drawRounds, fairMode) {
@@ -301,17 +305,18 @@ private val WHEEL_PALETTE = listOf(
 
 @Composable
 private fun WheelSection(
-    state: DormState,
+    memberNames: List<String>,
     repo: DormRepository,
     onToast: (String) -> Unit,
 ) {
     val c = Ty.colors
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    var entries by remember(state.members) { mutableStateOf(state.members.map { it.name }) }
+    var entries by remember { mutableStateOf(memberNames) }
     var newEntry by remember { mutableStateOf("") }
     var spinning by remember { mutableStateOf(false) }
     var winner by remember { mutableStateOf<String?>(null) }
+    var winnerRecorded by remember { mutableStateOf(false) }
     val rotation = remember { Animatable(0f) }
 
     TyCard {
@@ -327,7 +332,7 @@ private fun WheelSection(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalButton(onClick = {
+            FilledTonalButton(enabled = !spinning, onClick = {
                 val clean = newEntry.trim().take(10)
                 if (clean.isNotEmpty() && entries.size < 8) {
                     entries = entries + clean
@@ -340,6 +345,7 @@ private fun WheelSection(
             items(entries) { item ->
                 InputChip(
                     selected = false,
+                    enabled = !spinning,
                     onClick = { if (entries.size > 2) entries = entries - item },
                     label = { Text("$item ×", fontSize = 12.5.sp) },
                 )
@@ -408,7 +414,9 @@ private fun WheelSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("🎯 命中：$winner", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
-                    TextButton(onClick = {
+                    TextButton(enabled = !winnerRecorded, onClick = {
+                        if (winnerRecorded || winner == null) return@TextButton
+                        winnerRecorded = true
                         repo.recordGame("命运转盘", "转盘命中：$winner")
                         onToast("已记录战绩 +5 功德")
                     }) { Text("记战绩") }
@@ -419,8 +427,10 @@ private fun WheelSection(
         Button(
             enabled = !spinning && entries.size >= 2,
             onClick = {
+                if (spinning) return@Button
                 spinning = true
                 winner = null
+                winnerRecorded = false
                 scope.launch {
                     val extra = 1440f + Random.nextFloat() * 1080f
                     val target = rotation.value + extra
@@ -455,21 +465,20 @@ private fun FingerLockSection(
     val allTouches: Map<Long, Offset> = realTouches + simTouches
     val touchCount = allTouches.size
 
-    LaunchedEffect(touchCount) {
-        if (touchCount < 2) {
-            countdown = null
-            if (touchCount == 0) lockedId = null
-            return@LaunchedEffect
-        }
+    LaunchedEffect(allTouches.keys, lockedId) {
         if (lockedId != null && lockedId in allTouches) return@LaunchedEffect
         lockedId = null
+        if (touchCount < 2) {
+            countdown = null
+            return@LaunchedEffect
+        }
         for (sec in 3 downTo 1) {
             countdown = sec
-            delay(750L)
+            delay(1000L)
         }
         countdown = 0
-        val keys = (realTouches.keys + simTouches.keys).toList()
-        if (keys.size >= 2) {
+        val keys = realTouches.keys + simTouches.keys
+        if (keys == allTouches.keys) {
             lockedId = keys.random()
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             repo.recordGame("指尖锁人", "共 ${keys.size} 根手指参与，已锁定天选者")

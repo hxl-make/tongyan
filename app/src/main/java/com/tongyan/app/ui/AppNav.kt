@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,8 +55,10 @@ fun AppNav(
     isDark: Boolean,
 ) {
     val c = Ty.colors
-    var activeTab by remember { mutableStateOf("home") }
-    val subStack = remember { mutableStateListOf<String>() }
+    var activeTab by rememberSaveable { mutableStateOf("home") }
+    val subStack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>(
+        save = { it.toList() }, restore = { it.toMutableStateList() },
+    )) { mutableStateListOf<String>() }
     var showIdentityDialog by remember { mutableStateOf(false) }
     var qrInviteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -73,6 +78,9 @@ fun AppNav(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
+    }
+    LaunchedEffect(repo) {
+        repo.saveFailures.collect { showToast("本次更改未保存到本机，请检查存储空间") }
     }
 
     fun selectMainTab(tabId: String) {
@@ -172,7 +180,7 @@ fun AppNav(
                                 MetaActionIconButton(
                                     icon = if (isDark) TyIcons.Sun else TyIcons.Moon,
                                     contentDescription = "切换浅深色",
-                                    onClick = { repo.toggleDarkMode() },
+                                    onClick = { repo.toggleDarkMode(isDark) },
                                 )
                             }
                         }
@@ -240,7 +248,7 @@ fun AppNav(
                     onToast = showToast,
                 )
                 currentRoute == "draw" -> DrawScreen(state, repo, showToast)
-                currentRoute == "lady" -> LadyCardScreen(state, repo, syncManager, showToast, { selectMainTab("ledger") }, openLan, openSwitch, { showQr("lady", "小姐牌") }, openScan)
+                currentRoute == "lady" -> LadyCardScreen(state, syncManager, showToast, { selectMainTab("ledger") }, openLan, openSwitch, { showQr("lady", "小姐牌") }, openScan)
                 currentRoute == "zhajinhua" -> ZhajinhuaScreen(state, syncManager, showToast, { selectMainTab("ledger") }, openLan, openSwitch, { showQr("zhajinhua", "趣味炸金花") }, openScan)
                 currentRoute == "dice" -> DiceToolboxScreen(state, syncManager, showToast, { selectMainTab("ledger") }, openLan, openSwitch, { showQr("dice", "摇骰子工具箱") }, openScan)
                 currentRoute == "roulette" -> RouletteMinesScreen(state, syncManager, showToast, { selectMainTab("ledger") }, openLan, openSwitch, { showQr("roulette", "轮盘与踩雷") }, openScan)
@@ -285,7 +293,7 @@ fun AppNav(
                     modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
                 ) {
                     Text("每部手机选定自己的名字，外寝好友可直接「扫码加入」以临时访客身份同玩。", fontSize = 12.sp, color = c.textMuted)
-                    state.allGamePlayers().forEach { p ->
+                    state.allGamePlayers().filter { !inGuestMode || it.id == state.activeMemberId }.forEach { p ->
                         val active = p.id == state.activeMemberId
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable {

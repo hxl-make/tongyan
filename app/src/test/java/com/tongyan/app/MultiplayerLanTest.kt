@@ -2,11 +2,14 @@ package com.tongyan.app
 
 import com.tongyan.app.data.DormRepository
 import com.tongyan.app.domain.MultiplayerEngine
+import com.tongyan.app.model.DormState
 import com.tongyan.app.model.GameAction
 import com.tongyan.app.model.MAX_DORM_MEMBERS
 import com.tongyan.app.sync.LanSyncManager
 import com.tongyan.app.sync.QrCodeUtils
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -24,6 +27,107 @@ class MultiplayerLanTest {
         return DormRepository(f)
     }
 
+    private fun DormState.act(type: String, id: String = "m-1", p1: String = ""): DormState =
+        MultiplayerEngine.apply(this, GameAction(type, id, p1 = p1), Random(1)).getOrThrow().first
+
+    @Test
+    fun duplicateStartCannotReplaceAnActiveRound() {
+        val seed = tempRepo("start").state.value
+        for (game in listOf("lady", "zjh", "uc", "rl", "mine", "bomb")) {
+            val ready = seed.act("${game}_ready").act("${game}_ready", "m-2").act("${game}_ready", "m-3")
+            val playing = ready.act("${game}_start")
+            assertTrue(game, MultiplayerEngine.apply(playing, GameAction("${game}_start", "m-2")).isFailure)
+        }
+        val finished = seed.act("zjh_ready").act("zjh_ready", "m-2").act("zjh_start").act("zjh_fold")
+        assertEquals("playing", finished.act("zjh_start").mp.zjh.phase)
+    }
+
+    @Test
+    fun undercoverStartUsesSubmittedWordsAndHonoursAnExplicitlyEmptyForm() {
+        val seed = tempRepo("words").state.value
+        val ready = seed.act("uc_ready").act("uc_ready", "m-2").act("uc_ready", "m-3")
+        val withOldWords = MultiplayerEngine.apply(ready, GameAction("uc_words", "m-1", "旧词甲", "旧词乙")).getOrThrow().first
+        assertEquals("旧词甲", withOldWords.act("uc_start").mp.undercover.civWord)
+        val custom = MultiplayerEngine.apply(withOldWords, GameAction("uc_start", "m-1", "新词甲", "新词乙", b1 = true)).getOrThrow().first
+        assertEquals(setOf("新词甲", "新词乙"), custom.mp.undercover.wordsByMember.values.toSet())
+        val cleared = MultiplayerEngine.apply(withOldWords, GameAction("uc_start", "m-1", b1 = true)).getOrThrow().first.mp.undercover
+        assertEquals("", cleared.customCivWord)
+        assertTrue((cleared.civWord to cleared.spyWord) in MultiplayerEngine.UNDERCOVER_PAIRS)
+    }
+
+    @Test
+    fun blindVoteWaitsForAllPlayersUnlessRevealedEarly() {
+        val seed = tempRepo("blind").state.value
+        val twoVotes = seed.act("ml_vote", "m-1", "m-2").act("ml_vote", "m-2", "m-2")
+        assertFalse(twoVotes.mp.mostLikely.revealed)
+        val early = twoVotes.act("ml_reveal")
+        assertTrue(early.mp.mostLikely.revealed)
+        val allVotes = twoVotes.act("ml_vote", "m-3", "m-1").act("ml_vote", "m-4", "m-2")
+        assertTrue(allVotes.mp.mostLikely.revealed)
+        assertEquals(1, allVotes.gameHistory.size)
+        assertTrue(MultiplayerEngine.apply(allVotes, GameAction("ml_reveal", "m-2")).isFailure)
+    }
+
+    @Test
+    fun leaving789KeepsTheNextPlayersTurn() {
+        val seed = tempRepo("dice789").state.value
+        val playing = seed.act("dice_789_ready").act("dice_789_ready", "m-2").act("dice_789_ready", "m-3")
+            .act("dice_789_roll")
+        val afterFirstLeft = playing.act("dice_789_leave")
+        assertEquals("阿远", afterFirstLeft.act("dice_789_roll", "m-2").mp.dice.dice789LastBy)
+        val afterCurrentLeft = playing.act("dice_789_leave", "m-2")
+        assertEquals("陈晨", afterCurrentLeft.act("dice_789_roll", "m-3").mp.dice.dice789LastBy)
+    }
+
+    @Test
+    fun clearingGuestsFreesLobbySeatsWithoutInterruptingAPlayingGuest() {
+        val repo = tempRepo("clear_guests")
+        val guest = repo.registerGameGuest("访客甲", "隔壁").getOrThrow()
+        repo.applyGameAction(GameAction("lady_join", guest.id)).getOrThrow()
+        repo.applyGameAction(GameAction("mine_ready", guest.id)).getOrThrow()
+        repo.applyGameAction(GameAction("mine_ready", "m-1")).getOrThrow()
+        repo.applyGameAction(GameAction("mine_start", "m-1")).getOrThrow()
+        assertNotNull(repo.clearGameGuests())
+        assertEquals(guest.id, repo.state.value.gameGuests.single().id)
+        assertEquals("playing", repo.state.value.mp.roulette.minePhase)
+        repo.applyGameAction(GameAction("mine_reset", "m-1")).getOrThrow()
+        assertNull(repo.clearGameGuests())
+        assertTrue(repo.state.value.gameGuests.isEmpty())
+        assertTrue(repo.state.value.mp.lady.playerIds.isEmpty())
+        assertEquals(listOf("m-1"), repo.state.value.mp.roulette.minePlayerIds)
+    }
+
+    @Test
+    fun olderSaveFreesMissingSeatsAndRecoversOnlyGamesThatRequireThem() {
+        val repo = tempRepo("orphan")
+        val guest = repo.registerGameGuest("访客乙", "隔壁").getOrThrow()
+        val playing = repo.state.value.act("lady_join", guest.id)
+            .act("bomb_ready", guest.id).act("bomb_ready", "m-1").act("bomb_start")
+            .act("mine_ready", "m-1").act("mine_ready", "m-2").act("mine_start")
+            .act("zjh_ready", guest.id).act("zjh_ready", "m-1").act("zjh_ready", "m-2").act("zjh_start")
+            .act("zjh_fold", guest.id)
+        val oldFile = File.createTempFile("tongyan_orphan", ".json").apply {
+            deleteOnExit()
+            writeText(Json.encodeToString(playing.copy(gameGuests = emptyList())))
+        }
+        val rooms = DormRepository(oldFile).state.value.mp
+        assertTrue(rooms.lady.playerIds.isEmpty())
+        assertEquals("lobby", rooms.bomb.phase)
+        assertEquals(listOf("m-1"), rooms.bomb.playerIds)
+        assertEquals("playing", rooms.zjh.phase)
+        assertEquals(playing.mp.zjh.players, rooms.zjh.players)
+        assertEquals(playing.mp.roulette, rooms.roulette)
+    }
+
+    @Test
+    fun anonymousBoxReportsWhenFullAndAcceptsAgainAfterADraw() {
+        val seed = tempRepo("full_box").state.value
+        val full = (1..30).fold(seed) { state, number -> state.act("tipsy_add_anon", p1 = "问题$number") }
+        assertTrue(MultiplayerEngine.apply(full, GameAction("tipsy_add_anon", "m-1", "再来一道")).isFailure)
+        val afterDraw = MultiplayerEngine.apply(full, GameAction("tipsy_draw", "m-1", n1 = 3)).getOrThrow().first
+        assertTrue("再来一道" in afterDraw.act("tipsy_add_anon", p1 = "再来一道").mp.tipsy.anonQuestions)
+    }
+
     @Test
     fun twoPhoneHttpLadyCardRequiresAllReadyAndEnforcesOwnTurn() = runBlocking {
         val hostRepo = tempRepo("host_lady")
@@ -36,6 +140,11 @@ class MultiplayerLanTest {
             val port = addr.substringAfterLast(":").toInt()
             clientSync.joinHost("http://127.0.0.1:$port").getOrThrow()
             clientRepo.switchActiveMember("m-2")
+
+            clientSync.dispatchAction(GameAction("lady_rule", "m-2", " 新牌规 ", " 由室友指定 ", n1 = 3)).getOrThrow()
+            assertEquals("新牌规", hostRepo.state.value.ladyRules["4"]?.title)
+            assertEquals(hostRepo.state.value.ladyRules["4"], clientRepo.state.value.ladyRules["4"])
+            assertTrue(clientSync.dispatchAction(GameAction("lady_rule", "m-2", "  ", n1 = 3)).isFailure)
 
             // Both join, only 小禾 clicks ready -> CANNOT start until 阿远 ALSO clicks ready!
             assertTrue(hostSync.dispatchAction(GameAction("lady_ready", "m-1")).isSuccess)
@@ -187,6 +296,7 @@ class MultiplayerLanTest {
             assertTrue(guestRepo.inGuestMode.value)
             assertEquals(4, hostRepo.state.value.members.size) // Permanent dorm untouched!
             assertEquals(1, hostRepo.state.value.gameGuests.size)
+            assertTrue(guestSync.dispatchAction(GameAction("lady_rule", guest.id, "新牌规", n1 = 3)).isFailure)
 
             // Both host (小禾) and cross-dorm guest (隔壁阿杰) ready up and play 小姐牌
             assertTrue(hostSync.dispatchAction(GameAction("lady_ready", "m-1")).isSuccess)

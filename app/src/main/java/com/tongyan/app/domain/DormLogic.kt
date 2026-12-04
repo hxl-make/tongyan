@@ -86,6 +86,52 @@ object DormLogic {
             }
         }
 
+        val active = balances.filterValues { it != 0L }
+        val greedy = settleGroup(active, nameMap)
+        val creditorsCount = active.count { it.value > 0 }
+        val lowerBound = max(creditorsCount, active.size - creditorsCount)
+        if (greedy.size == lowerBound || active.size > MAX_DORM_MEMBERS) return greedy
+
+        // A zero-sum group of k people needs at most k-1 transfers. Maximize the
+        // number of disjoint zero-sum groups by adding one person at a time.
+        val accounts = active.entries.toList()
+        val subsetCount = 1 shl accounts.size
+        val sums = LongArray(subsetCount)
+        val groups = ByteArray(subsetCount)
+        for (mask in 1 until subsetCount) {
+            val first = Integer.lowestOneBit(mask)
+            sums[mask] = sums[mask xor first] + accounts[Integer.numberOfTrailingZeros(first)].value
+            var best = 0
+            var remaining = mask
+            while (remaining != 0) {
+                val bit = Integer.lowestOneBit(remaining)
+                best = max(best, groups[mask xor bit].toInt())
+                remaining = remaining xor bit
+            }
+            groups[mask] = (best + if (sums[mask] == 0L) 1 else 0).toByte()
+        }
+        var mask = subsetCount - 1
+        if (accounts.size - groups[mask] == greedy.size) return greedy
+
+        val result = mutableListOf<TransferSuggestion>()
+        val group = mutableMapOf<String, Long>()
+        while (mask != 0) {
+            val previous = groups[mask].toInt() - if (sums[mask] == 0L) 1 else 0
+            val index = accounts.indices.first { i ->
+                val bit = 1 shl i
+                mask and bit != 0 && groups[mask xor bit].toInt() == previous
+            }
+            group[accounts[index].key] = accounts[index].value
+            mask = mask xor (1 shl index)
+            if (sums[mask] == 0L) {
+                result += settleGroup(group, nameMap)
+                group.clear()
+            }
+        }
+        return result
+    }
+
+    private fun settleGroup(balances: Map<String, Long>, nameMap: Map<String, String>): List<TransferSuggestion> {
         data class Node(val id: String, var amount: Long)
         val debtors = balances.filterValues { it < 0 }.map { Node(it.key, -it.value) }.sortedByDescending { it.amount }.toMutableList()
         val creditors = balances.filterValues { it > 0 }.map { Node(it.key, it.value) }.sortedByDescending { it.amount }.toMutableList()

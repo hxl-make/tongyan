@@ -2,9 +2,6 @@ package com.tongyan.app.ui.games
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.ImageDecoder
-import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -34,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tongyan.app.model.DormState
 import com.tongyan.app.sync.LanRole
 import com.tongyan.app.sync.LanSyncManager
@@ -43,6 +41,8 @@ import com.tongyan.app.ui.components.TyCard
 import com.tongyan.app.ui.components.TyPill
 import com.tongyan.app.ui.theme.Ty
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 /**
@@ -57,13 +57,14 @@ fun GameQrInviteDialog(
     gameRoute: String,
     gameTitle: String,
     syncManager: LanSyncManager,
-    onClearGuests: () -> Unit,
+    onClearGuests: () -> String?,
     onDismiss: () -> Unit,
     onToast: (String) -> Unit,
 ) {
     val c = Ty.colors
     val role by syncManager.role.collectAsState()
     val hostAddr by syncManager.hostAddress.collectAsState()
+    val peerAddr by syncManager.connectedPeer.collectAsState()
 
     LaunchedEffect(role) {
         if (role == LanRole.OFFLINE) {
@@ -74,7 +75,7 @@ fun GameQrInviteDialog(
 
     val effectiveBase = when (role) {
         LanRole.HOST -> hostAddr
-        LanRole.CLIENT -> syncManager.connectedPeer.value
+        LanRole.CLIENT -> peerAddr
         LanRole.OFFLINE -> "http://${syncManager.localLanIp()}:8765"
     }
     val inviteUrl = remember(effectiveBase, gameRoute, state.dormName) {
@@ -137,7 +138,7 @@ fun GameQrInviteDialog(
                 if (state.gameGuests.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("已扫码跨寝访客（${state.gameGuests.size} 人）：${state.gameGuests.joinToString("、") { it.name }}", fontSize = 12.sp, color = c.ok, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onClearGuests(); onToast("已清空临时跨寝访客") }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        TextButton(enabled = role == LanRole.HOST, onClick = { onToast(onClearGuests() ?: "已清空临时跨寝访客") }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                             Text("清空", fontSize = 12.sp, color = c.danger)
                         }
                     }
@@ -177,19 +178,17 @@ fun QrScanScreen(
         hasCameraPerm = granted
         if (!granted) onToast("未开启相机权限，可点下方从相册识码或粘贴地址")
     }
+    LifecycleResumeEffect(context) {
+        hasCameraPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val bmp = if (Build.VERSION.SDK_INT >= 28) {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, _, _ ->
-                    dec.isMutableRequired = true
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-            }
-            val decoded = QrCodeUtils.decodeQrFromBitmap(bmp)
+        scope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                runCatching { QrCodeUtils.decodeGalleryQr(context.contentResolver, uri) }
+            }.getOrElse { onToast("读取图片失败"); return@launch }
             val parsed = decoded?.let { QrCodeUtils.parseInvitePayload(it) }
             if (parsed != null) {
                 parsedInvite = parsed
@@ -197,7 +196,7 @@ fun QrScanScreen(
             } else {
                 onToast("图片中未识别到有效「同檐」游戏二维码")
             }
-        }.onFailure { onToast("读取图片失败") }
+        }
     }
 
     fun executeJoin(invite: ParsedGameInvite) {
@@ -241,47 +240,42 @@ fun QrScanScreen(
                             .background(Color.Black),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-                        DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
-
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                val pv = PreviewView(ctx)
-                                val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                                providerFuture.addListener({
-                                    runCatching {
-                                        val provider = providerFuture.get()
-                                        val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
-                                        val analysis = ImageAnalysis.Builder()
-                                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                            .build()
-                                            .also { ia ->
-                                                ia.setAnalyzer(analysisExecutor) { proxy ->
-                                                    try {
-                                                        val plane = proxy.planes.firstOrNull()
-                                                        if (plane != null) {
-                                                            val buf = plane.buffer
-                                                            val bytes = ByteArray(buf.remaining())
-                                                            buf.get(bytes)
-                                                            val text = QrCodeUtils.decodeQrFromYuv(bytes, proxy.width, proxy.height)
-                                                            val parsed = text?.let { QrCodeUtils.parseInvitePayload(it) }
-                                                            if (parsed != null) {
-                                                                pv.post { parsedInvite = parsed }
-                                                            }
-                                                        }
-                                                    } finally {
-                                                        proxy.close()
-                                                    }
-                                                }
-                                            }
-                                        provider.unbindAll()
-                                        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                        val view = remember(context) { PreviewView(context) }
+                        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                        DisposableEffect(view, lifecycleOwner) {
+                            val executor = Executors.newSingleThreadExecutor()
+                            val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                            var provider: ProcessCameraProvider? = null
+                            var disposed = false
+                            analysis.setAnalyzer(executor) { proxy ->
+                                try {
+                                    val plane = proxy.planes.first()
+                                    val bytes = ByteArray(plane.buffer.remaining())
+                                    plane.buffer.get(bytes)
+                                    val text = QrCodeUtils.decodeQrFromYuv(bytes, proxy.width, proxy.height, plane.rowStride)
+                                    text?.let(QrCodeUtils::parseInvitePayload)?.let { invite ->
+                                        view.post { if (!disposed) parsedInvite = invite }
                                     }
-                                }, ContextCompat.getMainExecutor(ctx))
-                                pv
-                            },
-                        )
+                                } finally {
+                                    proxy.close()
+                                }
+                            }
+                            val future = ProcessCameraProvider.getInstance(context)
+                            future.addListener({
+                                if (!disposed) runCatching {
+                                    provider = future.get()
+                                    provider?.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                                }.onFailure { onToast("相机不可用，可从相册识码或粘贴地址") }
+                            }, ContextCompat.getMainExecutor(context))
+                            onDispose {
+                                disposed = true
+                                analysis.clearAnalyzer()
+                                provider?.unbind(preview, analysis)
+                                executor.shutdown()
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .size(156.dp)

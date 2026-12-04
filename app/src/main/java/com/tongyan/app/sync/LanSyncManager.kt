@@ -1,5 +1,6 @@
 package com.tongyan.app.sync
 
+import android.content.SharedPreferences
 import com.tongyan.app.data.DormRepository
 import com.tongyan.app.model.ActionResponse
 import com.tongyan.app.model.DormState
@@ -8,6 +9,13 @@ import com.tongyan.app.model.GameGuest
 import com.tongyan.app.model.GuestJoinRequest
 import com.tongyan.app.model.GuestJoinResponse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +50,7 @@ data class DiscoveredRoom(
  * - CLIENT (same-dorm OR cross-dorm guest): polls GET /state?rev= every 700ms and dispatches POST /action.
  *   Cross-dorm guests run in non-destructive Guest Session mode so their own dorm data is NEVER overwritten.
  */
-class LanSyncManager(private val repo: DormRepository) {
+class LanSyncManager(private val repo: DormRepository, private val guestPrefs: SharedPreferences? = null) {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -51,9 +59,14 @@ class LanSyncManager(private val repo: DormRepository) {
     }
 
     private var serverSocket: ServerSocket? = null
-    private var beaconRunning = false
-    private var clientPollRunning = false
-    private var discoveryRunning = false
+    private class ClientSession(val url: String, var previousHost: DormState? = null)
+    @Volatile private var clientSession: ClientSession? = null
+    private val pollScope = CoroutineScope(Dispatchers.IO)
+    private var pollJob: Job? = null
+    private var clientVisible = true
+    private var lastGuestKey = guestPrefs?.getString("roomAndName", null)
+    private var lastGuestId = guestPrefs?.getString("guestId", null)
+    private var discoveryThread: Thread? = null
     private var discoverySocket: DatagramSocket? = null
 
     private val _role = MutableStateFlow(LanRole.OFFLINE)
@@ -83,6 +96,7 @@ class LanSyncManager(private val repo: DormRepository) {
         }.getOrDefault("127.0.0.1")
     }
 
+    @Synchronized
     fun startHost(port: Int = 8765, enableUdpBeacon: Boolean = true): Result<String> = runCatching {
         disconnectClient()
         stopHost()
@@ -115,6 +129,7 @@ class LanSyncManager(private val repo: DormRepository) {
                             val parts = reqLine.split(" ")
                             val method = parts.getOrNull(0) ?: "GET"
                             val path = parts.getOrNull(1) ?: "/"
+                            val route = path.substringBefore('?')
                             val out = sock.getOutputStream()
 
                             when {
@@ -122,13 +137,13 @@ class LanSyncManager(private val repo: DormRepository) {
                                     writeResponse(out, "200 OK", "text/html; charset=utf-8", GuestWebPage.HTML)
                                 }
 
-                                method == "POST" && path.startsWith("/guest/join") && contentLength in 1..16384 -> {
+                                method == "POST" && route == "/guest/join" && contentLength in 1..16384 -> {
                                     val bodyBytes = readExactBytes(inp, contentLength)
                                     val req = runCatching { json.decodeFromString<GuestJoinRequest>(bodyBytes.toString(Charsets.UTF_8)) }.getOrNull()
                                     val respObj = if (req == null) {
                                         GuestJoinResponse(ok = false, message = "访客信息格式有误")
                                     } else {
-                                        repo.registerGameGuest(req.name, req.fromDorm).fold(
+                                        whileHosting(ss) { repo.registerGameGuest(req.name, req.fromDorm, req.reconnectId) }.fold(
                                             onSuccess = { g -> GuestJoinResponse(ok = true, message = "${g.name} 已跨寝加入联机房！", guest = g, state = repo.state.value) },
                                             onFailure = { err -> GuestJoinResponse(ok = false, message = err.message ?: "无法加入", state = repo.state.value) },
                                         )
@@ -136,13 +151,13 @@ class LanSyncManager(private val repo: DormRepository) {
                                     writeResponse(out, if (respObj.ok) "200 OK" else "409 Conflict", "application/json; charset=utf-8", json.encodeToString(respObj))
                                 }
 
-                                method == "POST" && path.startsWith("/action") && contentLength in 1..131072 -> {
+                                method == "POST" && route == "/action" && contentLength in 1..131072 -> {
                                     val bodyBytes = readExactBytes(inp, contentLength)
                                     val act = runCatching { json.decodeFromString<GameAction>(bodyBytes.toString(Charsets.UTF_8)) }.getOrNull()
                                     val respObj = if (act == null) {
                                         ActionResponse(ok = false, message = "指令格式错误")
                                     } else {
-                                        repo.applyGameAction(act).fold(
+                                        whileHosting(ss) { repo.applyGameAction(act) }.fold(
                                             onSuccess = { (nextState, msg) -> ActionResponse(ok = true, message = msg, state = nextState) },
                                             onFailure = { err -> ActionResponse(ok = false, message = err.message ?: "操作被拒绝", state = repo.state.value) },
                                         )
@@ -150,21 +165,22 @@ class LanSyncManager(private val repo: DormRepository) {
                                     writeResponse(out, if (respObj.ok) "200 OK" else "409 Conflict", "application/json; charset=utf-8", json.encodeToString(respObj))
                                 }
 
-                                method == "POST" && contentLength in 1..524288 -> {
+                                method == "POST" && route == "/sync" && contentLength in 1..524288 -> {
                                     val bodyBytes = readExactBytes(inp, contentLength)
-                                    val ok = repo.importJson(bodyBytes.toString(Charsets.UTF_8)).isSuccess
+                                    val ok = whileHosting(ss) { repo.importJson(bodyBytes.toString(Charsets.UTF_8)) }.isSuccess
                                     writeResponse(out, if (ok) "200 OK" else "400 Bad Request", "application/json; charset=utf-8", if (ok) """{"ok":true}""" else """{"ok":false}""")
                                 }
 
-                                else -> {
+                                method == "GET" && (route == "/state" || route == "/") -> {
                                     val rev = path.substringAfter("rev=", "").toLongOrNull()
                                     val cur = repo.state.value
                                     if (rev != null && rev == cur.updatedAt) {
                                         out.write("HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                                     } else {
-                                        writeResponse(out, "200 OK", "application/json; charset=utf-8", repo.exportJson())
+                                        writeResponse(out, "200 OK", "application/json; charset=utf-8", json.encodeToString(cur))
                                     }
                                 }
+                                else -> writeResponse(out, "400 Bad Request", "text/plain", "Invalid request")
                             }
                             out.flush()
                         }
@@ -174,13 +190,12 @@ class LanSyncManager(private val repo: DormRepository) {
         }
 
         if (enableUdpBeacon) {
-            beaconRunning = true
             thread(isDaemon = true, name = "tongyan-udp-beacon") {
                 runCatching {
                     DatagramSocket().use { ds ->
                         ds.broadcast = true
                         val bcast = InetAddress.getByName("255.255.255.255")
-                        while (beaconRunning) {
+                        while (!ss.isClosed) {
                             val st = repo.state.value
                             val hostName = st.playerNameOf(st.activeMemberId)
                             val payload = "TONGYAN_ROOM|${st.dormName}|$hostName|$addr".toByteArray(Charsets.UTF_8)
@@ -194,8 +209,14 @@ class LanSyncManager(private val repo: DormRepository) {
         addr
     }
 
+    @Synchronized
+    private fun <T> whileHosting(socket: ServerSocket, operation: () -> T): T {
+        check(serverSocket === socket) { "房间已关闭" }
+        return operation()
+    }
+
+    @Synchronized
     fun stopHost() {
-        beaconRunning = false
         runCatching { serverSocket?.close() }
         serverSocket = null
         _hosting.value = false
@@ -204,14 +225,13 @@ class LanSyncManager(private val repo: DormRepository) {
     }
 
     /** Same-dorm join: syncs full dorm state from Host. */
-    suspend fun joinHost(rawAddress: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            stopHost()
-            disconnectClient()
-            val url = normalizeUrl(rawAddress)
-            pullFromInternal(url).getOrThrow()
-            startClientPolling(url)
-            Unit
+    suspend fun joinHost(rawAddress: String): Result<Unit> = joinRoom(rawAddress) { session ->
+        val incoming = fetchState(session.url)
+        currentCoroutineContext().ensureActive()
+        synchronized(this@LanSyncManager) {
+            requireCurrent(session)
+            repo.applyRemoteState(incoming)
+            startClientPolling(session, incoming)
         }
     }
 
@@ -219,45 +239,104 @@ class LanSyncManager(private val repo: DormRepository) {
      * Cross-dorm QR Guest Join: registers as a temporary GameGuest on Host and enters
      * non-destructive Guest Session mode (visitor's own dorm data is preserved untouched!).
      */
-    suspend fun joinGameAsGuest(rawAddress: String, guestName: String, fromDorm: String): Result<GameGuest> = withContext(Dispatchers.IO) {
-        runCatching {
-            stopHost()
-            disconnectClient()
-            val url = normalizeUrl(rawAddress)
-            val payload = json.encodeToString(GuestJoinRequest(guestName, fromDorm)).toByteArray(Charsets.UTF_8)
-            val conn = (URL("$url/guest/join").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 5000
-                requestMethod = "POST"
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-            val parsed = try {
-                conn.outputStream.use { it.write(payload) }
-                val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
-                val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                json.decodeFromString<GuestJoinResponse>(text)
-            } finally {
-                conn.disconnect()
-            }
-            if (!parsed.ok || parsed.guest == null || parsed.state == null) {
-                throw IllegalStateException(parsed.message.ifEmpty { "无法加入该联机房" })
-            }
+    suspend fun joinGameAsGuest(rawAddress: String, guestName: String, fromDorm: String): Result<GameGuest> = joinRoom(rawAddress) { session ->
+        val guestKey = "${session.url}\n${guestName.trim().take(12)}"
+        val reconnectId = synchronized(this@LanSyncManager) { lastGuestId.takeIf { lastGuestKey == guestKey } }
+        val payload = json.encodeToString(GuestJoinRequest(guestName, fromDorm, reconnectId)).toByteArray(Charsets.UTF_8)
+        val conn = (URL("${session.url}/guest/join").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 5000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        val parsed = try {
+            conn.outputStream.use { it.write(payload) }
+            val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+            val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            json.decodeFromString<GuestJoinResponse>(text)
+        } finally {
+            conn.disconnect()
+        }
+        if (!parsed.ok || parsed.guest == null || parsed.state == null) {
+            throw IllegalStateException(parsed.message.ifEmpty { "无法加入该联机房" })
+        }
+        val caller = currentCoroutineContext()
+        synchronized(this@LanSyncManager) {
+            requireCurrent(session)
+            lastGuestKey = guestKey
+            lastGuestId = parsed.guest.id
+            guestPrefs?.edit()?.putString("roomAndName", guestKey)?.putString("guestId", parsed.guest.id)?.apply()
+            caller.ensureActive()
             repo.enterGuestSession(parsed.state, parsed.guest.id)
-            startClientPolling(url)
-            parsed.guest
+            startClientPolling(session, parsed.state)
+        }
+        parsed.guest
+    }
+
+    private suspend fun <T> joinRoom(address: String, connect: suspend (ClientSession) -> T): Result<T> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val session = beginJoin(address)
+                try {
+                    connect(session)
+                } finally {
+                    synchronized(this@LanSyncManager) {
+                        if (clientSession === session && session.previousHost == null) disconnectClient()
+                    }
+                }
+            }
+        }
+
+    @Synchronized
+    private fun beginJoin(rawAddress: String): ClientSession {
+        val url = normalizeUrl(rawAddress)
+        stopHost()
+        disconnectClient()
+        return ClientSession(url).also { clientSession = it }
+    }
+
+    private fun requireCurrent(session: ClientSession) {
+        check(clientSession === session) { "已退出或切换联机房间" }
+    }
+
+    @Synchronized
+    private fun applyResponse(session: ClientSession, state: DormState) {
+        requireCurrent(session)
+        val previous = session.previousHost
+        if (previous == null || state.updatedAt > previous.updatedAt) {
+            if (repo.inGuestMode.value && state.allGamePlayers().none { it.id == repo.state.value.activeMemberId }) {
+                disconnectClient()
+                error("房主已清理本次访客座位")
+            }
+            repo.applyRemoteState(state, previous)
+            session.previousHost = state
         }
     }
 
-    private fun startClientPolling(url: String) {
-        _connectedPeer.value = url
+    private fun startClientPolling(session: ClientSession, initial: DormState) {
+        session.previousHost = initial
+        _connectedPeer.value = session.url
         _role.value = LanRole.CLIENT
-        clientPollRunning = true
-        thread(isDaemon = true, name = "tongyan-lan-poll") {
-            while (clientPollRunning) {
+        updatePolling()
+    }
+
+    @Synchronized
+    fun setClientVisible(visible: Boolean) {
+        if (clientVisible == visible) return
+        clientVisible = visible
+        updatePolling()
+    }
+
+    private fun updatePolling() {
+        pollJob?.cancel()
+        val session = clientSession ?: return
+        if (!clientVisible || _role.value != LanRole.CLIENT) return
+        pollJob = pollScope.launch {
+            while (isActive && clientSession === session) {
                 runCatching {
-                    val curRev = repo.state.value.updatedAt
-                    val conn = (URL("$url/state?rev=$curRev").openConnection() as HttpURLConnection).apply {
+                    val curRev = synchronized(this@LanSyncManager) { session.previousHost?.updatedAt }
+                    val conn = (URL("${session.url}/state?rev=$curRev").openConnection() as HttpURLConnection).apply {
                         connectTimeout = 2500
                         readTimeout = 2500
                         requestMethod = "GET"
@@ -266,87 +345,117 @@ class LanSyncManager(private val repo: DormRepository) {
                         if (conn.responseCode == 200) {
                             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                             val incoming = json.decodeFromString<DormState>(body)
-                            if (incoming.updatedAt != curRev) {
-                                repo.applyRemoteState(incoming)
-                            }
+                            applyResponse(session, incoming)
                         }
                     } finally {
                         conn.disconnect()
                     }
                 }
-                Thread.sleep(700)
+                delay(700)
             }
         }
     }
 
+    @Synchronized
     fun disconnectClient() {
-        clientPollRunning = false
+        clientSession = null
+        pollJob?.cancel()
+        pollJob = null
         _connectedPeer.value = ""
         if (repo.inGuestMode.value) repo.exitGuestSession()
         if (_role.value == LanRole.CLIENT) _role.value = LanRole.OFFLINE
     }
 
-    suspend fun dispatchAction(action: GameAction): Result<String> = withContext(Dispatchers.IO) {
-        if (_role.value == LanRole.CLIENT && _connectedPeer.value.isNotEmpty()) {
-            runCatching {
-                val url = "${_connectedPeer.value}/action"
-                val payload = json.encodeToString(action).toByteArray(Charsets.UTF_8)
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 4000
-                    requestMethod = "POST"
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+    suspend fun dispatchAction(action: GameAction): Result<String> {
+        val (roleAtStart, session) = synchronized(this) { _role.value to clientSession }
+        return withContext(Dispatchers.IO) {
+            if (roleAtStart == LanRole.CLIENT && session != null) {
+                runCatching {
+                    requireCurrent(session)
+                    val url = "${session.url}/action"
+                    val payload = json.encodeToString(action).toByteArray(Charsets.UTF_8)
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        requestMethod = "POST"
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    try {
+                        conn.outputStream.use { it.write(payload) }
+                        val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+                        val respText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        val parsed = json.decodeFromString<ActionResponse>(respText)
+                        parsed.state?.let { applyResponse(session, it) }
+                        if (!parsed.ok) throw IllegalStateException(parsed.message.ifEmpty { "操作未生效" })
+                        parsed.message
+                    } finally {
+                        conn.disconnect()
+                    }
                 }
-                try {
-                    conn.outputStream.use { it.write(payload) }
-                    val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
-                    val respText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val parsed = json.decodeFromString<ActionResponse>(respText)
-                    parsed.state?.let { repo.applyRemoteState(it) }
-                    if (!parsed.ok) throw IllegalStateException(parsed.message.ifEmpty { "操作未生效" })
-                    parsed.message
-                } finally {
-                    conn.disconnect()
+            } else {
+                synchronized(this@LanSyncManager) {
+                    if (session != null || clientSession != null || roleAtStart != _role.value) {
+                        Result.failure(IllegalStateException("联机房间正在切换"))
+                    } else repo.applyGameAction(action).map { it.second }
                 }
             }
-        } else {
-            repo.applyGameAction(action).map { it.second }
         }
     }
 
+    @Synchronized
     fun startDiscovery() {
-        if (discoveryRunning) return
-        discoveryRunning = true
-        thread(isDaemon = true, name = "tongyan-udp-discover") {
-            runCatching {
-                val ds = DatagramSocket(8766)
-                ds.soTimeout = 1500
-                discoverySocket = ds
-                val buf = ByteArray(512)
-                while (discoveryRunning && !ds.isClosed) {
-                    val pkt = DatagramPacket(buf, buf.size)
-                    runCatching {
-                        ds.receive(pkt)
-                        val text = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
-                        val parts = text.split("|")
-                        if (parts.size == 4 && parts[0] == "TONGYAN_ROOM") {
-                            val room = DiscoveredRoom(parts[1], parts[2], parts[3])
-                            if (room.address != _hostAddress.value) {
-                                val now = System.currentTimeMillis()
-                                _discoveredRooms.value = _discoveredRooms.value.filterNot { it.address == room.address || now - it.lastSeenAt > 8000L } + room
-                            }
+        if (discoveryThread != null) return
+        val worker = thread(start = false, isDaemon = true, name = "tongyan-udp-discover") {
+            try {
+                val ds = synchronized(this) {
+                    if (discoveryThread !== Thread.currentThread()) return@thread
+                    DatagramSocket(8766).also { discoverySocket = it }
+                }
+                ds.use {
+                    ds.soTimeout = 1500
+                    val buf = ByteArray(512)
+                    while (!ds.isClosed) {
+                        val pkt = DatagramPacket(buf, buf.size)
+                        val room = try {
+                            ds.receive(pkt)
+                            val text = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
+                            val parts = text.split("|")
+                            if (parts.size == 4 && parts[0] == "TONGYAN_ROOM") {
+                                DiscoveredRoom(parts[1], parts[2], parts[3])
+                            } else null
+                        } catch (_: java.net.SocketTimeoutException) {
+                            null
                         }
+                        synchronized(this) {
+                            if (discoveryThread !== Thread.currentThread()) return@thread
+                            val now = System.currentTimeMillis()
+                            val visible = _discoveredRooms.value.filter { it.address != room?.address && now - it.lastSeenAt <= 8000L }
+                            _discoveredRooms.value = if (room != null && room.address != _hostAddress.value) visible + room else visible
+                        }
+                    }
+                }
+            } catch (_: java.net.SocketException) {
+                // Leaving discovery closes the receive socket.
+            } finally {
+                synchronized(this) {
+                    if (discoveryThread === Thread.currentThread()) {
+                        discoverySocket = null
+                        discoveryThread = null
                     }
                 }
             }
         }
+        discoveryThread = worker
+        worker.start()
     }
 
+    @Synchronized
     fun stopDiscovery() {
-        discoveryRunning = false
+        discoveryThread = null
         runCatching { discoverySocket?.close() }
         discoverySocket = null
+        _discoveredRooms.value = emptyList()
     }
 
     fun shutdown() {
@@ -356,19 +465,27 @@ class LanSyncManager(private val repo: DormRepository) {
     }
 
     suspend fun pullFrom(rawAddress: String): Result<Unit> = withContext(Dispatchers.IO) {
-        pullFromInternal(normalizeUrl(rawAddress))
+        runCatching {
+            val url = normalizeUrl(rawAddress)
+            val session = clientSession
+            val incoming = fetchState(url)
+            synchronized(this@LanSyncManager) {
+                check(session === clientSession && (session == null || session.url == url)) { "联机房间已变化" }
+                if (session == null) repo.applyRemoteState(incoming) else applyResponse(session, incoming)
+            }
+        }
     }
 
-    private fun pullFromInternal(url: String): Result<Unit> = runCatching {
+    private fun fetchState(url: String): DormState {
         val conn = (URL("$url/state").openConnection() as HttpURLConnection).apply {
             connectTimeout = 5000
             readTimeout = 5000
             requestMethod = "GET"
         }
-        try {
+        return try {
             check(conn.responseCode == 200) { "连接失败（HTTP ${conn.responseCode}）" }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            repo.importJson(body).getOrThrow()
+            json.decodeFromString<DormState>(body).also { require(it.members.isNotEmpty()) { "对方寝室数据为空" } }
         } finally {
             conn.disconnect()
         }
