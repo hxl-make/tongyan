@@ -81,6 +81,51 @@ function pullFromLan(rawAddress) {
   });
 }
 
+function joinLanDorm(rawAddress, memberName) {
+  return new Promise((resolve, reject) => {
+    const url = normalizeUrl(rawAddress);
+    if (!url) {
+      reject(new Error("请输入局域网地址（如 192.168.1.20:8765）"));
+      return;
+    }
+    wx.request({
+      url: url + "/member/join",
+      method: "POST",
+      timeout: 5000,
+      header: { "content-type": "application/json; charset=utf-8" },
+      data: JSON.stringify({ name: String(memberName || "").trim().slice(0, 12) }),
+      dataType: "text",
+      success(res) {
+        if (res.statusCode === 400 || res.statusCode === 404) {
+          pullFromLan(rawAddress).then(resolve).catch(reject);
+          return;
+        }
+        try {
+          const parsed = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+          if (!parsed || !parsed.ok || !parsed.state) {
+            reject(new Error((parsed && parsed.message) || `加入失败（HTTP ${res.statusCode}）`));
+            return;
+          }
+          const imported = store.importJson(JSON.stringify(parsed.state));
+          if (!imported.ok) {
+            reject(new Error(imported.error));
+            return;
+          }
+          if (parsed.member && parsed.member.id) {
+            store.switchActiveMember(parsed.member.id);
+          }
+          resolve(store.getState());
+        } catch (e) {
+          reject(new Error("房主响应解析失败"));
+        }
+      },
+      fail(err) {
+        reject(new Error(err && err.errMsg ? `请求失败：${err.errMsg}` : "无法连接局域网服务"));
+      }
+    });
+  });
+}
+
 function pushToLan(rawAddress) {
   return new Promise((resolve, reject) => {
     const url = normalizeUrl(rawAddress);
@@ -89,7 +134,7 @@ function pushToLan(rawAddress) {
       return;
     }
     wx.request({
-      url,
+      url: url + "/sync",
       method: "POST",
       timeout: 5000,
       header: { "content-type": "application/json; charset=utf-8" },
@@ -126,6 +171,7 @@ module.exports = {
   buildSettlementCopyText,
   buildMealBillCopyText,
   pullFromLan,
+  joinLanDorm,
   pushToLan,
   vibrate,
   toast

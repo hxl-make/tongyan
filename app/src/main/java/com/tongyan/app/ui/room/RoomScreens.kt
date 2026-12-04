@@ -33,11 +33,16 @@ import kotlinx.coroutines.launch
 fun RoomScreen(
     state: DormState,
     repo: DormRepository,
+    syncManager: LanSyncManager,
     onToast: (String) -> Unit,
     onNavigate: (String) -> Unit,
+    onShowInviteQr: () -> Unit,
 ) {
     val c = Ty.colors
     val inGuestMode by repo.inGuestMode.collectAsState()
+    val lanRole by syncManager.role.collectAsState()
+    val inviting by syncManager.invitingRoommates.collectAsState()
+    val hostAddr by syncManager.hostAddress.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
 
@@ -51,7 +56,7 @@ fun RoomScreen(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Dorm Members & Switch Active Identity
+        // 1. Dorm Members & 1-Tap LAN Broadcast Invite
         item {
             TyCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -61,10 +66,10 @@ fun RoomScreen(
                     }
                     FilledTonalButton(
                         onClick = { showAddDialog = true },
-                        enabled = state.members.size < com.tongyan.app.model.MAX_DORM_MEMBERS,
+                        enabled = !inGuestMode && state.members.size < com.tongyan.app.model.MAX_DORM_MEMBERS,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.height(34.dp),
-                    ) { Text("+ 室友", fontSize = 12.5.sp) }
+                    ) { Text("+ 手动添加", fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -82,6 +87,56 @@ fun RoomScreen(
                             AvatarCircle(name = m.name, index = idx, badge = st?.icon, highlighted = active)
                             Text(if (active) "${m.name}·我" else m.name, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) c.primary else c.text)
                             Text("功德 ${m.merit}" + if (m.shields > 0) " 🛡️${m.shields}" else "", fontSize = 11.sp, color = c.textMuted)
+                        }
+                    }
+                }
+                if (!inGuestMode) {
+                    Spacer(Modifier.height(12.dp))
+                    if (lanRole == com.tongyan.app.sync.LanRole.HOST && inviting) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = c.okContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("🟢 正在局域网广播邀请室友加入（已有 ${state.members.size} 人）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.ok)
+                                Text("让室友连同一 Wi-Fi 打开同檐，点一下即可加入 · $hostAddr", fontSize = 11.5.sp, color = c.ok.copy(alpha = 0.85f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = onShowInviteQr,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.weight(1f).height(36.dp),
+                                    ) { Text("📷 邀请二维码", fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            syncManager.stopInviteBroadcast()
+                                            onToast("已停止广播邀请")
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) { Text("停止广播", fontSize = 12.5.sp) }
+                                }
+                            }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    syncManager.startInviteBroadcast()
+                                        .onSuccess { onToast("📡 已开启局域网广播！室友打开同檐点「一键加入」即可") }
+                                        .onFailure { onToast(it.message ?: "开启广播失败") }
+                                },
+                                enabled = state.members.size < com.tongyan.app.model.MAX_DORM_MEMBERS,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).height(42.dp),
+                            ) { Text("📡 局域网广播邀请室友", fontSize = 13.5.sp, fontWeight = FontWeight.Bold) }
+                            FilledTonalButton(
+                                onClick = onShowInviteQr,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(42.dp),
+                            ) { Text("📷 二维码", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -481,6 +536,7 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
     val connectedPeer by syncManager.connectedPeer.collectAsState()
     val discovered by syncManager.discoveredRooms.collectAsState()
     var peerAddress by remember { mutableStateOf("") }
+    var joinName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -564,7 +620,7 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
                             ) {
                                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("${rm.dormName} · ${rm.hostName} 的房间", fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
+                                        Text("${rm.dormName} · ${rm.hostName} 的房间（${rm.memberCount}人）", fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
                                         Text(rm.address, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = c.onPrimaryContainer.copy(alpha = 0.8f))
                                     }
                                     Button(
@@ -572,8 +628,8 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
                                         onClick = {
                                             busy = true
                                             scope.launch {
-                                                syncManager.joinHost(rm.address)
-                                                    .onSuccess { onToast("已加入 ${rm.hostName} 的联机房间！") }
+                                                syncManager.joinDormAsMember(rm.address, joinName)
+                                                    .onSuccess { member -> onToast("🎉 已以「${member.name}」加入 ${rm.dormName}！") }
                                                     .onFailure { onToast(it.message ?: "加入失败") }
                                                 busy = false
                                             }
@@ -590,6 +646,15 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
                     }
 
                     OutlinedTextField(
+                        value = joinName,
+                        onValueChange = { joinName = it.take(12) },
+                        label = { Text("我的昵称（选填，新加入自动注册）") },
+                        placeholder = { Text("例如：阿远") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
                         value = peerAddress,
                         onValueChange = { peerAddress = it },
                         label = { Text("房主手机地址") },
@@ -603,15 +668,15 @@ fun LanSyncScreen(syncManager: LanSyncManager, onToast: (String) -> Unit) {
                         onClick = {
                             busy = true
                             scope.launch {
-                                syncManager.joinHost(peerAddress)
-                                    .onSuccess { onToast("已加入实时联机房间！别忘了在右上角选自己的名字") }
+                                syncManager.joinDormAsMember(peerAddress, joinName)
+                                    .onSuccess { member -> onToast("🎉 已以「${member.name}」加入实时联机房间！") }
                                     .onFailure { onToast(it.message ?: "加入失败") }
                                 busy = false
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp),
-                    ) { Text("加入实时联机房间", fontWeight = FontWeight.Bold) }
+                    ) { Text("一键加入实时联机房间", fontWeight = FontWeight.Bold) }
                 }
             }
         }

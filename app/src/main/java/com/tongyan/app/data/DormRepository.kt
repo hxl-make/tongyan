@@ -134,12 +134,18 @@ class DormRepository(private val file: File) {
     }
 
     @Synchronized
-    fun applyRemoteState(incoming: DormState, previousHost: DormState? = null) {
+    fun applyRemoteState(
+        incoming: DormState,
+        previousHost: DormState? = null,
+        preferredActiveMemberId: String? = null,
+    ) {
         require(incoming.members.isNotEmpty()) { "对方寝室数据为空" }
         val cur = _state.value
         val host = MultiplayerEngine.recoverOrphanedSeats(incoming)
         val snapshot = if (activeGuestId == null && previousHost != null) host.withLocalEdits(previousHost, cur) else host
-        val activeId = activeGuestId ?: snapshot.allGamePlayers().find { it.id == cur.activeMemberId }?.id
+        val activeId = activeGuestId
+            ?: preferredActiveMemberId?.takeIf { id -> snapshot.allGamePlayers().any { it.id == id } }
+            ?: snapshot.allGamePlayers().find { it.id == cur.activeMemberId }?.id
             ?: snapshot.members.first().id
         val merged = snapshot.copy(
             activeMemberId = activeId,
@@ -148,6 +154,41 @@ class DormRepository(private val file: File) {
         )
         if (activeGuestId == null) writeSnapshot(merged).getOrThrow()
         _state.value = merged
+    }
+
+    @Synchronized
+    fun joinDormMember(name: String = ""): Result<Pair<Roommate, DormState>> {
+        val cur = _state.value
+        if (!cur.onboarded || cur.members.isEmpty()) {
+            return Result.failure(IllegalStateException("房主尚未创建寝室"))
+        }
+        val clean = name.trim().take(12)
+        if (clean.isNotEmpty()) {
+            val existing = cur.members.find { it.name == clean }
+            if (existing != null) return Result.success(existing to cur)
+            if (cur.gameGuests.any { it.name == clean }) {
+                return Result.failure(IllegalArgumentException("该昵称已被临时访客占用，请换个昵称"))
+            }
+        }
+        if (cur.members.size >= MAX_DORM_MEMBERS) {
+            return Result.failure(IllegalStateException("寝室人数已满（最多 $MAX_DORM_MEMBERS 位）"))
+        }
+        val finalName = if (clean.isNotEmpty()) clean else {
+            var idx = cur.members.size + 1
+            while (cur.members.any { it.name == "室友$idx" } || cur.gameGuests.any { it.name == "室友$idx" }) idx++
+            "室友$idx"
+        }
+        val added = Roommate(name = finalName, statusId = "in_dorm", merit = 20)
+        return runCatching {
+            val next = persist(
+                cur.copy(
+                    members = cur.members + added,
+                    chores = cur.chores.copy(rotation = cur.chores.rotation + added.id),
+                ),
+                requireDisk = true,
+            )
+            added to next
+        }
     }
 
     @Synchronized

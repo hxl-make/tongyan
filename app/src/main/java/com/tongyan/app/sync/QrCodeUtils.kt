@@ -28,7 +28,7 @@ data class ParsedGameInvite(
 
 object QrCodeUtils {
     private const val MAX_IMAGE_SIZE = 1200
-    private val gameRoutes = setOf("games", "draw", "lady", "zhajinhua", "dice", "roulette", "bomb", "tipsy", "rhythm", "undercover", "mostlikely")
+    private val gameRoutes = setOf("home", "games", "draw", "lady", "zhajinhua", "dice", "roulette", "bomb", "tipsy", "rhythm", "undercover", "mostlikely")
 
     fun buildInviteUrl(hostBaseUrl: String, gameRoute: String, dormName: String): String {
         val cleanBase = hostBaseUrl.trim().trimEnd('/')

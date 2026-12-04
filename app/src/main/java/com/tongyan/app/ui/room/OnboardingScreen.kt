@@ -1,5 +1,6 @@
 package com.tongyan.app.ui.room
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tongyan.app.R
 import com.tongyan.app.data.DormRepository
 import com.tongyan.app.model.MAX_DORM_MEMBERS
+import com.tongyan.app.sync.DiscoveredRoom
 import com.tongyan.app.sync.LanSyncManager
 import com.tongyan.app.ui.components.MetaActionIconButton
 import com.tongyan.app.ui.components.MetaSegmentedTabs
@@ -41,8 +43,8 @@ fun OnboardingScreen(
     repo: DormRepository,
     syncManager: LanSyncManager,
     isDark: Boolean,
-    onCreated: () -> Unit,
-    onJoinedDorm: () -> Unit,
+    onCreated: (broadcastStarted: Boolean) -> Unit,
+    onJoinedDorm: (memberName: String) -> Unit,
     onOpenScan: () -> Unit,
     onToast: (String) -> Unit,
 ) {
@@ -54,6 +56,7 @@ fun OnboardingScreen(
     var dormName by rememberSaveable { mutableStateOf("") }
     var leaderName by rememberSaveable { mutableStateOf("") }
     var extraDraft by rememberSaveable { mutableStateOf("") }
+    var autoBroadcast by rememberSaveable { mutableStateOf(true) }
     val extraMembers = rememberSaveable(
         saver = listSaver<SnapshotStateList<String>, String>(
             save = { it.toList() },
@@ -61,11 +64,13 @@ fun OnboardingScreen(
         ),
     ) { mutableStateListOf<String>() }
 
+    var quickJoinName by rememberSaveable { mutableStateOf("") }
     var peerAddress by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
-    LifecycleStartEffect(syncManager, tab) {
-        if (tab == 1) syncManager.startDiscovery() else syncManager.stopDiscovery()
+    // Always listen for leader's LAN broadcast as soon as the app opens so roommates can join with 1 tap!
+    LifecycleStartEffect(syncManager) {
+        syncManager.startDiscovery()
         onStopOrDispose { syncManager.stopDiscovery() }
     }
 
@@ -82,6 +87,17 @@ fun OnboardingScreen(
         }
         extraMembers.add(clean)
         extraDraft = ""
+    }
+
+    fun joinRoomOneTap(address: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            syncManager.joinDormAsMember(address, quickJoinName)
+                .onSuccess { member -> onJoinedDorm(member.name) }
+                .onFailure { onToast(it.message ?: "加入失败，请确认连在同一 Wi-Fi") }
+            busy = false
+        }
     }
 
     LazyColumn(
@@ -145,12 +161,25 @@ fun OnboardingScreen(
                         )
                     }
                     Text(
-                        "先由室长创建你们的寝室，建好后其他室友可同 Wi-Fi 一键加入或扫码同步。",
+                        "室长建寝后可在局域网广播邀请，同 Wi-Fi 下的室友打开 App 直接点一下就能加入！",
                         fontSize = 13.sp,
                         color = Color.White.copy(alpha = 0.92f),
                         lineHeight = 19.sp,
                     )
                 }
+            }
+        }
+
+        // Auto-appearing LAN Broadcast Invite Banner (pops up automatically on ANY tab!)
+        if (discovered.isNotEmpty()) {
+            item {
+                DiscoveredInviteCard(
+                    rooms = discovered,
+                    nickname = quickJoinName,
+                    onNicknameChange = { quickJoinName = it.take(12) },
+                    busy = busy,
+                    onJoin = ::joinRoomOneTap,
+                )
             }
         }
 
@@ -175,7 +204,7 @@ fun OnboardingScreen(
                         TyPill("室长建寝", bg = c.primaryContainer, fg = c.onPrimaryContainer)
                     }
                     Text(
-                        "数据离线保存在本机，建好后随时可开启 Wi-Fi 联机房间同步给全寝室。",
+                        "数据离线保存在本机，创建时自动开启局域网广播，室友打开 App 点一下就能加入。",
                         fontSize = 12.5.sp,
                         color = c.textMuted,
                         modifier = Modifier.padding(top = 4.dp),
@@ -200,12 +229,40 @@ fun OnboardingScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (autoBroadcast) c.okContainer else c.tonal,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "📡 创建后自动局域网广播邀请",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (autoBroadcast) c.ok else c.text,
+                                )
+                                Text(
+                                    "同 Wi-Fi 室友打开同檐即弹出加入卡片，点一下秒入寝室",
+                                    fontSize = 11.5.sp,
+                                    color = if (autoBroadcast) c.ok.copy(alpha = 0.85f) else c.textMuted,
+                                )
+                            }
+                            Switch(checked = autoBroadcast, onCheckedChange = { autoBroadcast = it })
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        "提前添加其他室友（选填，之后也可在「寝室」页随时增补）",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        "也可顺手提前录入室友（选填，不填则由室友加入时自动注册）",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                         color = c.textMuted,
                     )
                     Spacer(Modifier.height(6.dp))
@@ -251,13 +308,18 @@ fun OnboardingScreen(
                             if (err != null) {
                                 onToast(err)
                             } else {
-                                onCreated()
+                                val started = if (autoBroadcast) syncManager.startInviteBroadcast().isSuccess else false
+                                onCreated(started)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text("🏠 创建寝室并进入", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            if (autoBroadcast) "🏠 创建寝室并开始广播邀请" else "🏠 创建寝室并进入",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                     }
                 }
             }
@@ -269,61 +331,35 @@ fun OnboardingScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("加入室长建好的寝室", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = c.text)
-                        TyPill("同寝同步", bg = c.okContainer, fg = c.ok)
+                        Text("加入室长的寝室", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = c.text)
+                        TyPill("同寝直连", bg = c.okContainer, fg = c.ok)
                     }
                     Text(
-                        "请室长在「寝室 → Wi-Fi 多人实时联机」开启房间，同 Wi-Fi 下会自动发现，也可手动输入地址。",
+                        if (discovered.isNotEmpty()) {
+                            "已在上方发现室长的局域网广播！也可在下方手动输入房主地址。"
+                        } else {
+                            "正在自动搜索同一 Wi-Fi 下室长的广播邀请…请室长点「广播邀请室友」，或手动输入房主地址。"
+                        },
                         fontSize = 12.5.sp,
                         color = c.textMuted,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(Modifier.height(12.dp))
 
-                    if (discovered.isNotEmpty()) {
-                        Text("已发现附近寝室房间：", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
-                        Spacer(Modifier.height(6.dp))
-                        discovered.forEach { rm ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = c.primaryContainer,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${rm.dormName} · ${rm.hostName} 的房间", fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
-                                        Text(rm.address, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = c.onPrimaryContainer.copy(alpha = 0.8f))
-                                    }
-                                    Button(
-                                        enabled = !busy,
-                                        onClick = {
-                                            busy = true
-                                            scope.launch {
-                                                syncManager.joinHost(rm.address)
-                                                    .onSuccess { onJoinedDorm() }
-                                                    .onFailure { onToast(it.message ?: "加入失败") }
-                                                busy = false
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                    ) { Text("一键加入") }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    } else {
-                        Text("正在扫描同一 Wi-Fi 下的寝室房间…（校园网若屏蔽广播，请在下方输入房主地址）", fontSize = 12.sp, color = c.textMuted)
-                        Spacer(Modifier.height(10.dp))
-                    }
+                    OutlinedTextField(
+                        value = quickJoinName,
+                        onValueChange = { quickJoinName = it.take(12) },
+                        label = { Text("我的昵称（选填，不填自动分配）") },
+                        placeholder = { Text("例如：阿远") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = peerAddress,
                         onValueChange = { peerAddress = it },
-                        label = { Text("房主手机地址") },
+                        label = { Text("房主手机地址（校园网屏蔽广播时使用）") },
                         placeholder = { Text("例如 192.168.1.20:8765") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -331,26 +367,18 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(10.dp))
                     Button(
                         enabled = !busy,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                syncManager.joinHost(peerAddress)
-                                    .onSuccess { onJoinedDorm() }
-                                    .onFailure { onToast(it.message ?: "连接失败，请确认连在同一 Wi-Fi") }
-                                busy = false
-                            }
-                        },
+                        onClick = { joinRoomOneTap(peerAddress) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp),
-                    ) { Text(if (busy) "正在同步寝室数据…" else "📶 连接房主并加入寝室", fontWeight = FontWeight.Bold) }
+                    ) { Text(if (busy) "正在加入寝室…" else "✨ 一键加入寝室", fontWeight = FontWeight.Bold) }
                 }
             }
 
             item {
                 TyCard {
-                    Text("📷 扫描二维码加入", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text("📷 扫描室长二维码加入", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.text)
                     Text(
-                        "扫描室长或外寝好友展示的二维码，支持直接同寝同步加入，或免建寝临时跨寝开玩一局。",
+                        "校园网隔离广播时，直接扫室长手机上的邀请码即可一键同寝加入，或免建寝临时跨寝玩一局。",
                         fontSize = 12.5.sp,
                         color = c.textMuted,
                         modifier = Modifier.padding(top = 4.dp),
@@ -361,6 +389,88 @@ fun OnboardingScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                     ) { Text("📷 打开扫码 / 相册识码", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveredInviteCard(
+    rooms: List<DiscoveredRoom>,
+    nickname: String,
+    onNicknameChange: (String) -> Unit,
+    busy: Boolean,
+    onJoin: (String) -> Unit,
+) {
+    val c = Ty.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = c.surface,
+        border = BorderStroke(1.5.dp, c.ok),
+        shadowElevation = if (c.isDark) 0.dp else 3.dp,
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("📡 发现室长的局域网邀请！", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ok)
+                TyPill("点一下即加入", bg = c.okContainer, fg = c.ok)
+            }
+
+            OutlinedTextField(
+                value = nickname,
+                onValueChange = onNicknameChange,
+                label = { Text("你的昵称（选填，不填自动分配）") },
+                placeholder = { Text("填个室友认得的名字，如：阿远") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            rooms.forEach { rm ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (rm.inviting) c.okContainer else c.primaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "🏠 ${rm.dormName}",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (rm.inviting) c.ok else c.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "室长 ${rm.hostName} 邀请加入 · 当前 ${rm.memberCount} 人",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (rm.inviting) c.ok.copy(alpha = 0.85f) else c.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                            Text(
+                                text = rm.address,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (rm.inviting) c.ok.copy(alpha = 0.7f) else c.onPrimaryContainer.copy(alpha = 0.7f),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            enabled = !busy,
+                            onClick = { onJoin(rm.address) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(if (busy) "加入中…" else "✨ 一键加入", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
                 }
             }
         }

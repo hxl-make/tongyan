@@ -1,7 +1,7 @@
 const store = require("../../utils/store");
 const logic = require("../../utils/logic");
 const { STATUS_PRESETS } = require("../../utils/constants");
-const { toast, vibrate, pullFromLan } = require("../../utils/sync");
+const { toast, vibrate, joinLanDorm } = require("../../utils/sync");
 
 Page({
   data: {
@@ -13,6 +13,7 @@ Page({
     obExtraInput: "",
     obExtraMembers: [],
     obPasteText: "",
+    obJoinName: "",
     obLanAddress: "",
     obBusy: false,
     dormName: "",
@@ -202,6 +203,10 @@ Page({
     this.refresh();
   },
 
+  onObJoinNameInput(e) {
+    this.setData({ obJoinName: e.detail.value });
+  },
+
   onObLanInput(e) {
     this.setData({ obLanAddress: e.detail.value });
   },
@@ -209,11 +214,11 @@ Page({
   onObPullLan() {
     if (this.data.obBusy) return;
     this.setData({ obBusy: true });
-    pullFromLan(this.data.obLanAddress)
+    joinLanDorm(this.data.obLanAddress, this.data.obJoinName)
       .then((st) => {
         vibrate("medium");
-        toast(`已同步加入「${st.dormName}」`);
-        this.setData({ obLanAddress: "" });
+        toast(`已一键加入「${st.dormName}」`);
+        this.setData({ obLanAddress: "", obJoinName: "" });
         this.refresh();
       })
       .catch((err) => toast(err.message || "拉取失败"))

@@ -164,7 +164,6 @@ fun AppNav(
                         onToast = showToast,
                         onJoinedSameDorm = {
                             selectMainTab("home")
-                            showIdentityDialog = true
                         },
                     )
                 } else {
@@ -172,14 +171,16 @@ fun AppNav(
                         repo = repo,
                         syncManager = syncManager,
                         isDark = isDark,
-                        onCreated = {
+                        onCreated = { broadcastStarted ->
                             selectMainTab("home")
-                            showToast("🎉 寝室创建成功，欢迎入住！")
+                            showToast(
+                                if (broadcastStarted) "🎉 寝室创建成功，已开启局域网广播等待室友加入！"
+                                else "🎉 寝室创建成功，欢迎入住！",
+                            )
                         },
-                        onJoinedDorm = {
+                        onJoinedDorm = { memberName ->
                             selectMainTab("home")
-                            showIdentityDialog = true
-                            showToast("🎉 已同步加入寝室，请选择你的名字")
+                            showToast("🎉 欢迎 $memberName 加入寝室！")
                         },
                         onOpenScan = { navigate("qr_scan") },
                         onToast = showToast,
@@ -294,9 +295,13 @@ fun AppNav(
             when {
                 currentRoute == "home" -> HomeScreen(
                     state = state,
+                    syncManager = syncManager,
+                    inGuestMode = inGuestMode,
                     onSetStatus = { statusId -> repo.setMyStatus(statusId); showToast("状态已更新") },
                     onNavigate = ::navigate,
                     onOpenMeal = { id -> navigate("meal/$id") },
+                    onShowInviteQr = { showQr("home", "邀请室友加入寝室") },
+                    onToast = showToast,
                 )
                 currentRoute == "ledger" -> LedgerScreen(state, repo, showToast, { navigate("meal_new") }, { id -> navigate("meal/$id") })
                 currentRoute == "meal_new" -> NewMealScreen(repo, { id -> popBack(); navigate("meal/$id") }, showToast)
@@ -323,7 +328,14 @@ fun AppNav(
                 currentRoute == "undercover" -> UndercoverScreen(state, syncManager, showToast, openLan, openSwitch, { showQr("undercover", "谁是卧底") }, openScan)
                 currentRoute == "mostlikely" -> MostLikelyScreen(state, syncManager, showToast, openLan, openSwitch, { showQr("mostlikely", "谁最可能…") }, openScan)
 
-                currentRoute == "room" -> RoomScreen(state, repo, showToast, ::navigate)
+                currentRoute == "room" -> RoomScreen(
+                    state = state,
+                    repo = repo,
+                    syncManager = syncManager,
+                    onToast = showToast,
+                    onNavigate = ::navigate,
+                    onShowInviteQr = { showQr("home", "邀请室友加入寝室") },
+                )
                 currentRoute == "chores" -> ChoresScreen(state, repo, showToast)
                 currentRoute == "quiet" -> QuietScreen(state, repo, showToast)
                 currentRoute == "anon_wall" -> AnonymousWallScreen(state, repo, showToast) { navigate("quiet") }

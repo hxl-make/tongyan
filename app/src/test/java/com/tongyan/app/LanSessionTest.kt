@@ -173,4 +173,54 @@ class LanSessionTest {
             host.shutdown()
         }
     }
+
+    @Test fun leaderBroadcastInviteAllowsOneTapMemberJoinWithOrWithoutNickname() = runBlocking {
+        val leaderRepo = DormRepository(File(folder.root, "leader_bcast.json"))
+        val leaderSync = LanSyncManager(leaderRepo)
+        assertNull(leaderRepo.setupDorm("9栋501", "室长小王"))
+
+        val mate1File = File(folder.root, "mate1.json")
+        val mate1Repo = DormRepository(mate1File)
+        val mate1Sync = LanSyncManager(mate1Repo)
+
+        val mate2Repo = DormRepository(File(folder.root, "mate2.json"))
+        val mate2Sync = LanSyncManager(mate2Repo)
+
+        val mate3Repo = DormRepository(File(folder.root, "mate3.json"))
+        val mate3Sync = LanSyncManager(mate3Repo)
+
+        try {
+            val port = leaderSync.startInviteBroadcast(0, false).getOrThrow().substringAfterLast(':')
+            assertTrue(leaderSync.invitingRoommates.value)
+            val url = "http://127.0.0.1:$port"
+
+            // Roommate 1 joins with a nickname -> registered permanently on host & auto-selected as activeMemberId.
+            val m1 = mate1Sync.joinDormAsMember(url, "阿远").getOrThrow()
+            assertEquals("阿远", m1.name)
+            assertTrue(mate1Repo.state.value.onboarded)
+            assertEquals(m1.id, mate1Repo.state.value.activeMemberId)
+            assertEquals(listOf("室长小王", "阿远"), leaderRepo.state.value.members.map { it.name })
+            assertEquals(mate1Repo.state.value, DormRepository(mate1File).state.value)
+
+            // Roommate 2 taps 1-tap join with blank nickname -> auto-assigned unique name ("室友3").
+            val m2 = mate2Sync.joinDormAsMember(url, "").getOrThrow()
+            assertEquals("室友3", m2.name)
+            assertEquals(m2.id, mate2Repo.state.value.activeMemberId)
+            assertEquals(listOf("室长小王", "阿远", "室友3"), leaderRepo.state.value.members.map { it.name })
+
+            // Roommate 3 enters an already-existing name -> claims existing seat without duplicating.
+            val m3 = mate3Sync.joinDormAsMember(url, "阿远").getOrThrow()
+            assertEquals(m1.id, m3.id)
+            assertEquals(3, leaderRepo.state.value.members.size)
+
+            leaderSync.stopInviteBroadcast()
+            assertFalse(leaderSync.invitingRoommates.value)
+            assertTrue(leaderSync.hosting.value)
+        } finally {
+            mate3Sync.shutdown()
+            mate2Sync.shutdown()
+            mate1Sync.shutdown()
+            leaderSync.shutdown()
+        }
+    }
 }

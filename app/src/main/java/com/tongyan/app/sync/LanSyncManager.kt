@@ -8,6 +8,9 @@ import com.tongyan.app.model.GameAction
 import com.tongyan.app.model.GameGuest
 import com.tongyan.app.model.GuestJoinRequest
 import com.tongyan.app.model.GuestJoinResponse
+import com.tongyan.app.model.MemberJoinRequest
+import com.tongyan.app.model.MemberJoinResponse
+import com.tongyan.app.model.Roommate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,6 +32,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.URL
@@ -40,6 +44,8 @@ data class DiscoveredRoom(
     val dormName: String,
     val hostName: String,
     val address: String,
+    val memberCount: Int = 1,
+    val inviting: Boolean = false,
     val lastSeenAt: Long = System.currentTimeMillis(),
 )
 
@@ -75,6 +81,9 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
     private val _hosting = MutableStateFlow(false)
     val hosting: StateFlow<Boolean> = _hosting.asStateFlow()
 
+    private val _invitingRoommates = MutableStateFlow(false)
+    val invitingRoommates: StateFlow<Boolean> = _invitingRoommates.asStateFlow()
+
     private val _hostAddress = MutableStateFlow("")
     val hostAddress: StateFlow<String> = _hostAddress.asStateFlow()
 
@@ -94,6 +103,39 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
                 .sortedBy { if (it.startsWith("192.168.")) 0 else 1 }
             ips.firstOrNull() ?: "127.0.0.1"
         }.getOrDefault("127.0.0.1")
+    }
+
+    private fun broadcastTargets(): List<InetAddress> {
+        val targets = linkedSetOf<InetAddress>()
+        runCatching {
+            val ifaces = NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                for (ia in iface.interfaceAddresses) {
+                    val b = ia.broadcast
+                    if (b is Inet4Address) targets += b
+                }
+            }
+        }
+        runCatching { targets += InetAddress.getByName("255.255.255.255") }
+        return targets.toList()
+    }
+
+    @Synchronized
+    fun startInviteBroadcast(port: Int = 8765, enableUdpBeacon: Boolean = true): Result<String> {
+        if (_role.value == LanRole.HOST && _hostAddress.value.isNotEmpty() && serverSocket?.isClosed == false) {
+            _invitingRoommates.value = true
+            return Result.success(_hostAddress.value)
+        }
+        return startHost(port, enableUdpBeacon).onSuccess {
+            _invitingRoommates.value = true
+        }
+    }
+
+    @Synchronized
+    fun stopInviteBroadcast() {
+        _invitingRoommates.value = false
     }
 
     @Synchronized
@@ -136,6 +178,29 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
                             when {
                                 method == "GET" && (path == "/play" || path.startsWith("/play?")) -> {
                                     writeResponse(out, "200 OK", "text/html; charset=utf-8", GuestWebPage.HTML)
+                                }
+
+                                method == "POST" && route == "/member/join" && contentLength in 1..16384 -> {
+                                    val bodyBytes = readExactBytes(inp, contentLength)
+                                    val req = runCatching { json.decodeFromString<MemberJoinRequest>(bodyBytes.toString(Charsets.UTF_8)) }.getOrNull()
+                                    val respObj = if (req == null) {
+                                        MemberJoinResponse(ok = false, message = "加入请求格式有误")
+                                    } else {
+                                        whileHosting(ss) { repo.joinDormMember(req.name) }.fold(
+                                            onSuccess = { (member, nextState) ->
+                                                MemberJoinResponse(
+                                                    ok = true,
+                                                    message = "欢迎 ${member.name} 加入「${nextState.dormName}」！",
+                                                    member = member,
+                                                    state = nextState,
+                                                )
+                                            },
+                                            onFailure = { err ->
+                                                MemberJoinResponse(ok = false, message = err.message ?: "无法加入该寝室", state = repo.state.value)
+                                            },
+                                        )
+                                    }
+                                    writeResponse(out, if (respObj.ok) "200 OK" else "409 Conflict", "application/json; charset=utf-8", json.encodeToString(respObj))
                                 }
 
                                 method == "POST" && route == "/guest/join" && contentLength in 1..16384 -> {
@@ -195,13 +260,16 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
                 runCatching {
                     DatagramSocket().use { ds ->
                         ds.broadcast = true
-                        val bcast = InetAddress.getByName("255.255.255.255")
                         while (!ss.isClosed) {
                             val st = repo.state.value
-                            val hostName = st.playerNameOf(st.activeMemberId)
-                            val payload = "TONGYAN_ROOM|${st.dormName}|$hostName|$addr".toByteArray(Charsets.UTF_8)
-                            runCatching { ds.send(DatagramPacket(payload, payload.size, bcast, 8766)) }
-                            Thread.sleep(1500)
+                            val dormSafe = st.dormName.replace('|', ' ')
+                            val hostName = st.playerNameOf(st.activeMemberId).replace('|', ' ')
+                            val invFlag = if (_invitingRoommates.value) "1" else "0"
+                            val payload = "TONGYAN_ROOM|$dormSafe|$hostName|$addr|${st.members.size}|$invFlag".toByteArray(Charsets.UTF_8)
+                            for (bcast in broadcastTargets()) {
+                                runCatching { ds.send(DatagramPacket(payload, payload.size, bcast, 8766)) }
+                            }
+                            Thread.sleep(if (_invitingRoommates.value) 1000L else 1500L)
                         }
                     }
                 }
@@ -221,6 +289,7 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
         runCatching { serverSocket?.close() }
         serverSocket = null
         _hosting.value = false
+        _invitingRoommates.value = false
         _hostAddress.value = ""
         if (_role.value == LanRole.HOST) _role.value = LanRole.OFFLINE
     }
@@ -234,6 +303,57 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
             repo.applyRemoteState(incoming)
             startClientPolling(session, incoming)
         }
+    }
+
+    /**
+     * One-tap roommate join: registers the roommate directly into Host's permanent dorm members
+     * (or claims their existing name if leader already added them), syncs full dorm state,
+     * and sets their active identity automatically.
+     */
+    suspend fun joinDormAsMember(rawAddress: String, memberName: String = ""): Result<Roommate> = joinRoom(rawAddress) { session ->
+        val payload = json.encodeToString(MemberJoinRequest(memberName)).toByteArray(Charsets.UTF_8)
+        val conn = (URL("${session.url}/member/join").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 5000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        val (statusCode, text) = try {
+            conn.outputStream.use { it.write(payload) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+            code to stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+
+        // Fallback for older host versions that do not expose POST /member/join.
+        if (statusCode == 400 || statusCode == 404) {
+            val incoming = fetchState(session.url)
+            val fallbackMember = incoming.members.find { it.name == memberName.trim() } ?: incoming.members.first()
+            val caller = currentCoroutineContext()
+            synchronized(this@LanSyncManager) {
+                requireCurrent(session)
+                caller.ensureActive()
+                repo.applyRemoteState(incoming, preferredActiveMemberId = fallbackMember.id)
+                startClientPolling(session, incoming)
+            }
+            return@joinRoom fallbackMember
+        }
+
+        val parsed = json.decodeFromString<MemberJoinResponse>(text)
+        if (!parsed.ok || parsed.member == null || parsed.state == null) {
+            throw IllegalStateException(parsed.message.ifEmpty { "无法加入该寝室" })
+        }
+        val caller = currentCoroutineContext()
+        synchronized(this@LanSyncManager) {
+            requireCurrent(session)
+            caller.ensureActive()
+            repo.applyRemoteState(parsed.state, preferredActiveMemberId = parsed.member.id)
+            startClientPolling(session, parsed.state)
+        }
+        parsed.member
     }
 
     /**
@@ -411,7 +531,10 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
             try {
                 val ds = synchronized(this) {
                     if (discoveryThread !== Thread.currentThread()) return@thread
-                    DatagramSocket(8766).also { discoverySocket = it }
+                    DatagramSocket(null).apply {
+                        reuseAddress = true
+                        bind(InetSocketAddress(8766))
+                    }.also { discoverySocket = it }
                 }
                 ds.use {
                     ds.soTimeout = 1500
@@ -422,8 +545,14 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
                             ds.receive(pkt)
                             val text = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
                             val parts = text.split("|")
-                            if (parts.size == 4 && parts[0] == "TONGYAN_ROOM") {
-                                DiscoveredRoom(parts[1], parts[2], parts[3])
+                            if (parts.size >= 4 && parts[0] == "TONGYAN_ROOM") {
+                                DiscoveredRoom(
+                                    dormName = parts[1],
+                                    hostName = parts[2],
+                                    address = parts[3],
+                                    memberCount = parts.getOrNull(4)?.toIntOrNull() ?: 1,
+                                    inviting = parts.getOrNull(5) == "1",
+                                )
                             } else null
                         } catch (_: java.net.SocketTimeoutException) {
                             null
@@ -432,7 +561,8 @@ class LanSyncManager(private val repo: DormRepository, private val guestPrefs: S
                             if (discoveryThread !== Thread.currentThread()) return@thread
                             val now = System.currentTimeMillis()
                             val visible = _discoveredRooms.value.filter { it.address != room?.address && now - it.lastSeenAt <= 8000L }
-                            _discoveredRooms.value = if (room != null && room.address != _hostAddress.value) visible + room else visible
+                            val updated = if (room != null && room.address != _hostAddress.value) visible + room else visible
+                            _discoveredRooms.value = updated.sortedByDescending { it.inviting }
                         }
                     }
                 }

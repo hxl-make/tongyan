@@ -110,18 +110,25 @@
 
       <view class="card stack-sm">
         <view class="row-between">
-          <text class="h2">方式二：同 Wi-Fi 拉取房主寝室</text>
+          <text class="h2">方式二：同 Wi-Fi 一键加入室长寝室</text>
           <view class="pill pill-warm"><text>互通安卓版</text></view>
         </view>
-        <text class="muted">与安卓版房主连在同一 Wi-Fi 后，输入房主手机地址即可直接同步加入。</text>
+        <text class="muted">与安卓版室长连在同一 Wi-Fi 后，填昵称（选填）和房主地址即可直接注册并加入寝室。</text>
         <input
           class="input"
-          placeholder="例如 192.168.1.20:8765"
+          placeholder="你的昵称（选填，不填自动分配）"
+          maxlength="12"
+          value="{{obJoinName}}"
+          bindinput="onObJoinNameInput"
+        />
+        <input
+          class="input"
+          placeholder="房主地址，例如 192.168.1.20:8765"
           value="{{obLanAddress}}"
           bindinput="onObLanInput"
         />
         <view class="btn btn-tonal {{obBusy ? 'btn-disabled' : ''}}" hover-class="tap-active" bindtap="onObPullLan">
-          <text>{{obBusy ? '正在同步寝室…' : '📶 从房主手机拉取并加入'}}</text>
+          <text>{{obBusy ? '正在加入寝室…' : '✨ 一键加入室长寝室'}}</text>
         </view>
       </view>
     </view>

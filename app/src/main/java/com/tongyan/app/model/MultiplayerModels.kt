@@ -239,3 +239,16 @@ data class GuestJoinResponse(
     val guest: GameGuest? = null,
     val state: DormState? = null,
 )
+
+@Serializable
+data class MemberJoinRequest(
+    val name: String = "",
+)
+
+@Serializable
+data class MemberJoinResponse(
+    val ok: Boolean,
+    val message: String = "",
+    val member: Roommate? = null,
+    val state: DormState? = null,
+)

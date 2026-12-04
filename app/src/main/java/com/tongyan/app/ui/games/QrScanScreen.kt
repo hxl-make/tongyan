@@ -66,8 +66,12 @@ fun GameQrInviteDialog(
     val hostAddr by syncManager.hostAddress.collectAsState()
     val peerAddr by syncManager.connectedPeer.collectAsState()
 
-    LaunchedEffect(role) {
-        if (role == LanRole.OFFLINE) {
+    val isDormInvite = gameRoute == "home"
+    LaunchedEffect(role, isDormInvite) {
+        if (isDormInvite && role != LanRole.CLIENT) {
+            syncManager.startInviteBroadcast()
+                .onFailure { onToast("启动局域网广播失败：${it.message}") }
+        } else if (role == LanRole.OFFLINE) {
             syncManager.startHost()
                 .onFailure { onToast("启动联机主机失败：${it.message}") }
         }
@@ -92,14 +96,26 @@ fun GameQrInviteDialog(
         textContentColor = c.text,
         title = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("📷 扫码加入「$gameTitle」", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                TyPill("跨寝可进", bg = c.primaryContainer, fg = c.onPrimaryContainer)
+                Text(
+                    if (isDormInvite) "📷 扫码加入「${state.dormName}」" else "📷 扫码加入「$gameTitle」",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                )
+                TyPill(
+                    if (isDormInvite) "同寝直连" else "跨寝可进",
+                    bg = if (isDormInvite) c.okContainer else c.primaryContainer,
+                    fg = if (isDormInvite) c.ok else c.onPrimaryContainer,
+                )
             }
         },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "同 Wi-Fi 下任意好友（非本寝室也可！）用「同檐 App 扫一扫」或「手机自带相机」扫码即可直接进房，不改动双方寝室名单。",
+                    if (isDormInvite) {
+                        "同 Wi-Fi 下室友打开「同檐」即可在顶部一键加入；如校园网屏蔽广播，直接扫码也能秒速加入寝室！"
+                    } else {
+                        "同 Wi-Fi 下任意好友（非本寝室也可！）用「同檐 App 扫一扫」或「手机自带相机」扫码即可直接进房，不改动双方寝室名单。"
+                    },
                     fontSize = 12.sp,
                     color = c.textMuted,
                     textAlign = TextAlign.Center,
@@ -135,7 +151,15 @@ fun GameQrInviteDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (state.gameGuests.isNotEmpty()) {
+                if (isDormInvite) {
+                    Text(
+                        "当前已入寝（${state.members.size} 人）：${state.members.joinToString("、") { it.name }}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.ok,
+                        textAlign = TextAlign.Center,
+                    )
+                } else if (state.gameGuests.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("已扫码跨寝访客（${state.gameGuests.size} 人）：${state.gameGuests.joinToString("、") { it.name }}", fontSize = 12.sp, color = c.ok, modifier = Modifier.weight(1f))
                         TextButton(enabled = role == LanRole.HOST, onClick = { onToast(onClearGuests() ?: "已清空临时跨寝访客") }, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -203,9 +227,9 @@ fun QrScanScreen(
     fun executeJoinSameDorm(invite: ParsedGameInvite) {
         busy = true
         scope.launch {
-            syncManager.joinHost(invite.baseUrl)
-                .onSuccess {
-                    onToast("🎉 已同步加入寝室，请选择你的名字！")
+            syncManager.joinDormAsMember(invite.baseUrl, guestName)
+                .onSuccess { member ->
+                    onToast("🎉 已以「${member.name}」加入寝室！")
                     onJoinedSameDorm?.invoke()
                 }
                 .onFailure { err -> onToast(err.message ?: "连接房间失败，请确认连在同一 Wi-Fi") }

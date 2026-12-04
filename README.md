@@ -43,8 +43,8 @@
 
 ### 安装包直接体验
 前往本仓库 **Releases** 页面下载最新安装包：
-- `tongyan-1.0.2.apk`：Android 原生安装包（支持 Android 8.0+ / API 26+）
-- `tongyan-lan-trial-1.0.2.zip`：解压后双击 `开始试用.cmd` 即可启动局域网 Web 版（需 Node.js 20+）
+- `tongyan-1.0.3.apk`：Android 原生安装包（支持 Android 8.0+ / API 26+）
+- `tongyan-lan-trial-1.0.3.zip`：解压后双击 `开始试用.cmd` 即可启动局域网 Web 版（需 Node.js 20+）
 
 ### 1. 运行局域网 Web 版
 ```bash

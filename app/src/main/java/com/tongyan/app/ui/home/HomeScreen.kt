@@ -1,5 +1,6 @@
 package com.tongyan.app.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,11 +12,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,20 +27,30 @@ import androidx.compose.ui.unit.sp
 import com.tongyan.app.domain.DormLogic
 import com.tongyan.app.model.DormState
 import com.tongyan.app.model.STATUS_PRESETS
+import com.tongyan.app.sync.LanRole
+import com.tongyan.app.sync.LanSyncManager
 import com.tongyan.app.ui.components.AlertBanner
 import com.tongyan.app.ui.components.AvatarCircle
 import com.tongyan.app.ui.components.SectionLabel
 import com.tongyan.app.ui.components.TyCard
+import com.tongyan.app.ui.components.TyPill
 import com.tongyan.app.ui.theme.Ty
 
 @Composable
 fun HomeScreen(
     state: DormState,
+    syncManager: LanSyncManager,
+    inGuestMode: Boolean,
     onSetStatus: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onOpenMeal: (String) -> Unit,
+    onShowInviteQr: () -> Unit,
+    onToast: (String) -> Unit,
 ) {
     val c = Ty.colors
+    val lanRole by syncManager.role.collectAsState()
+    val inviting by syncManager.invitingRoommates.collectAsState()
+    val hostAddr by syncManager.hostAddress.collectAsState()
     val me = state.members.find { it.id == state.activeMemberId } ?: state.members.firstOrNull()
     val activeMeal = state.mealOrders.firstOrNull { it.phase == "open" || it.phase == "buying" }
     val (incoming, outgoing) = if (me != null) DormLogic.myLedgerTotals(me.id, state.mealOrders, state.expenses) else (0L to 0L)
@@ -53,6 +67,82 @@ fun HomeScreen(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Active LAN Roommate Invite Broadcast Card (1-tap roommate onboarding!)
+        if (!inGuestMode && lanRole == LanRole.HOST && inviting) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = c.okContainer,
+                    border = BorderStroke(1.dp, c.ok.copy(alpha = 0.5f)),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("📡 正在局域网广播邀请室友", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = c.ok)
+                            TyPill("已入寝 ${state.members.size} 人", bg = c.surface, fg = c.ok)
+                        }
+                        Text(
+                            "同 Wi-Fi 下的室友打开同檐，顶部会自动弹出「${state.dormName}」卡片，点一下即可加入！",
+                            fontSize = 12.5.sp,
+                            color = c.ok.copy(alpha = 0.9f),
+                            lineHeight = 18.sp,
+                        )
+                        Text(
+                            "房主地址：$hostAddr",
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = c.ok.copy(alpha = 0.8f),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onShowInviteQr,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) { Text("📷 展示邀请二维码", fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                            OutlinedButton(
+                                onClick = {
+                                    syncManager.stopInviteBroadcast()
+                                    onToast("已收起邀请广播（仍可随时在寝室页再次开启）")
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) { Text("结束邀请", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+            }
+        } else if (!inGuestMode && lanRole == LanRole.OFFLINE && state.members.size <= 1) {
+            item {
+                TyCard(containerColor = c.primaryContainer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("👥 邀请同寝室友一键加入", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
+                            Text("开启局域网广播，室友打开 App 点一下就能进寝室", fontSize = 12.sp, color = c.onPrimaryContainer.copy(alpha = 0.85f))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                syncManager.startInviteBroadcast()
+                                    .onSuccess { onToast("📡 已开启局域网广播，让室友打开同檐点加入即可！") }
+                                    .onFailure { onToast(it.message ?: "开启广播失败") }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) { Text("📡 广播邀请", fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+
         // Active notifications (only when present)
         state.reminders.firstOrNull()?.let { rem ->
             item { AlertBanner(icon = rem.icon, title = "匿名提醒 · ${rem.title}", text = rem.text, warm = true) }
